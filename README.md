@@ -122,7 +122,7 @@ VS Code on a virtual board. Part 1 installs the simulator, part 2 creates a C pr
 template and debugs it on the TM4C123, part 3 repeats the workflow on the STM32F4 Discovery.
 
 <!-- markdownlint-disable-next-line MD034 -->
-https://github.com/user-attachments/assets/6f823a3b-30b4-4865-92b4-15926950b2f9
+https://github.com/user-attachments/assets/11e490da-dfb6-444f-96eb-ccbfa793f8aa
 
 The repo ships `.vscode/launch.json` and `tasks.json`. Prerequisites: the
 **Cortex-Debug** extension (recommended automatically when you open the folder),
