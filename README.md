@@ -172,6 +172,9 @@ Every board has UARTs (TM4C123: `UART0`-`UART7`, STM32F4: `USART1`/`2`/`3`/`6`, 
 `USART1`/`2`). Whatever the firmware writes to a UART data register is printed in the terminal
 that runs the simulator (`python -m simulator_gui ...` or `python -m simulator.debug.server ...`),
 so `printf`-style debugging works as on real hardware.
+The GUI also shows it in a **UART console** docked below the board: dark terminal, a selector when the
+chip has several UARTs, a **Clear** button and an input line whose text (plus the chosen line ending)
+is received by the firmware.
 Try it: `firmware/uart_hello/<board>/main.c` sends `Hello, UART` in a loop.
 
 ```bash

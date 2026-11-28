@@ -12,6 +12,7 @@ from collections import deque
 from typing import Callable
 
 from simulator.core.peripheral import BasePeripheral
+from simulator.interfaces.board import Board
 from simulator.utils.config_loader import UartLayout
 
 BYTE_BITS = 8
@@ -72,3 +73,8 @@ class Uart(BasePeripheral):
         self.transmitted.append(byte)
         for listener in self._listeners:
             listener(byte)
+
+
+def uarts_of(board: Board) -> dict[str, Uart]:
+    """The UARTs of `board` by name (empty if the chip has none)."""
+    return {n: p for n, p in board.peripherals.items() if isinstance(p, Uart)}

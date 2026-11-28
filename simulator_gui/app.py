@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6 import QtWidgets
 
 from simulator import create_board, list_available_boards, verify_boards_registered
+from simulator.core.uart import uarts_of
 from simulator.debug import GdbRemoteServer, GdbTarget
 from simulator.debug.defaults import DEFAULT_HOST
 from simulator.debug.uart_console import echo_uart_output
@@ -22,6 +23,7 @@ from simulator_gui.view.main_window import MainWindow
 
 REGISTER_PANEL_WIDTH = 300  # the register table next to the board
 BARS_HEIGHT = 120  # top bar + status bar
+UART_CONSOLE_HEIGHT = 220  # the docked UART terminal
 GDB_THREAD_NAME = "sim-gdb-server"
 GDB_JOIN_TIMEOUT_S = 1.0
 
@@ -141,6 +143,7 @@ def run_gui(
     layout = _load_layout(args, board, board_key)
     instances = [default_registry().create(c) for c in layout.components]
 
+    uarts = uarts_of(board)
     debugger = args.gdb_port is not None
     lock = lock or (threading.RLock() if debugger else None)
     controller = SimulationController(
@@ -157,8 +160,11 @@ def run_gui(
         controller, layout, instances, cycles_per_tick=args.cycles, tick_ms=args.tick_ms,
         external_clock=external_clock or debugger,
     )  # fmt: skip
+    if uarts:
+        window.add_uart_console(uarts)
     window.resize(
-        layout.canvas.width + REGISTER_PANEL_WIDTH, layout.canvas.height + BARS_HEIGHT
+        layout.canvas.width + REGISTER_PANEL_WIDTH,
+        layout.canvas.height + BARS_HEIGHT + (UART_CONSOLE_HEIGHT if uarts else 0),
     )
     window.show()
     exit_code = app.exec()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from typing import TextIO
 
-from simulator.core.uart import Uart
+from simulator.core.uart import uarts_of
 from simulator.interfaces.board import Board
 
 BYTE_ENCODING = "latin-1"  # one byte is one character, whatever the firmware sends
@@ -22,7 +22,7 @@ def echo_uart_output(board: Board, stream: TextIO | None = None) -> list[str]:
         out.write(bytes([byte]).decode(BYTE_ENCODING))
         out.flush()
 
-    uarts = {n: p for n, p in board.peripherals.items() if isinstance(p, Uart)}
+    uarts = uarts_of(board)
     for uart in uarts.values():
         uart.subscribe_tx(show)
     return sorted(uarts)

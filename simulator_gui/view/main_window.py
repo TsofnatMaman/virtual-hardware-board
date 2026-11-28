@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Mapping
+
 from PySide6 import QtCore, QtWidgets
 
 from simulator_gui.config import GuiBoardConfig
@@ -11,6 +13,7 @@ from simulator_gui.view.board_canvas import BoardCanvas
 from simulator_gui.view.register_panel import RegisterPanel
 from simulator_gui.view.status_bar import StatusBar
 from simulator_gui.view.top_bar import TopBar
+from simulator_gui.view.uart_console import UartConsole, UartPort
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -51,6 +54,8 @@ class MainWindow(QtWidgets.QMainWindow):
         layout.addWidget(splitter, 1)
         layout.addWidget(self._status_bar)
 
+        self._uart_console: UartConsole | None = None
+
         self._timer = QtCore.QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(tick_ms)
@@ -60,6 +65,13 @@ class MainWindow(QtWidgets.QMainWindow):
         else:
             self._controller.set_running(True)
         self._top_bar.set_state(self._controller.state)
+
+    def add_uart_console(self, uarts: Mapping[str, UartPort]) -> None:
+        """Dock a terminal below the board for the chip's UARTs."""
+        self._uart_console = UartConsole(uarts)
+        dock = QtWidgets.QDockWidget("UART console", self)
+        dock.setWidget(self._uart_console)
+        self.addDockWidget(QtCore.Qt.DockWidgetArea.BottomDockWidgetArea, dock)
 
     def _tick(self) -> None:
         if self._controller.state == SimulationState.RUNNING:
