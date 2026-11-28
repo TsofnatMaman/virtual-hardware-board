@@ -59,6 +59,21 @@ pins:
   switches:
     BTN_USER: 0x0001
 
+uart:
+  port_size: 0x400
+  ports:
+    USART1: 0x40011000
+    USART2: 0x40004400
+    USART3: 0x40004800
+    USART6: 0x40011400
+  layout:  # USART_SR: TXE bit 7, TC bit 6 always set, RXNE bit 5
+    tx_data: 0x04
+    rx_data: 0x04
+    status: 0x00
+    status_tx_idle: 0xC0
+    status_rx_data: 0x20
+    status_rx_empty: 0x00
+
 nvic:
   irq:
     GPIO_EXTI0: 6

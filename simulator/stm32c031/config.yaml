@@ -49,6 +49,19 @@ pins:
     LD5: 0x0040
   switches: {}
 
+uart:
+  port_size: 0x400
+  ports:
+    USART1: 0x40013800
+    USART2: 0x40004400
+  layout:  # USART_ISR 0x1C: TXE bit 7, TC bit 6 always set, RXNE bit 5; RDR 0x24, TDR 0x28
+    tx_data: 0x28
+    rx_data: 0x24
+    status: 0x1C
+    status_tx_idle: 0xC0
+    status_rx_data: 0x20
+    status_rx_empty: 0x00
+
 nvic:
   irq: {}
   irq_offset: 16

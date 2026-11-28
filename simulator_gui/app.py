@@ -13,6 +13,7 @@ from PySide6 import QtWidgets
 from simulator import create_board, list_available_boards, verify_boards_registered
 from simulator.debug import GdbRemoteServer, GdbTarget
 from simulator.debug.defaults import DEFAULT_HOST
+from simulator.debug.uart_console import echo_uart_output
 from simulator_gui.backend import BoardBackend
 from simulator_gui.config import load_gui_config
 from simulator_gui.controller import SimulationController
@@ -83,6 +84,7 @@ def _resolve_board_key(board_key: str | None, board_name: str | None) -> str | N
 def _make_board(args: argparse.Namespace):
     """The board named on the command line, with `--firmware` loaded."""
     board = create_board(args.board)
+    echo_uart_output(board)
     if args.firmware:
         board.address_space.flash.load_image(Path(args.firmware).read_bytes())
         board.reset()

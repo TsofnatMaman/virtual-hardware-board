@@ -15,4 +15,12 @@
 #define GPIOA_OSPEEDR_R (*((unsigned int *)0x50000008U))
 #define GPIOA_PUPDR_R   (*((unsigned int *)0x5000000CU))
 
+// USART1: clock enable, status (ISR) and transmit data (TDR) registers
+#define RCC_APBENR2_R   (*((unsigned int *)0x40021040U))
+#define USART1_ISR_R    (*((unsigned int *)0x4001381CU))
+#define USART1_TDR_R    (*((unsigned int *)0x40013828U))
+
+#define RCC_APBENR2_USART1EN  (1U << 14U)
+#define USART_ISR_TXE         (1U << 7U)  // transmit data register empty
+
 #endif // STM32C031_H__

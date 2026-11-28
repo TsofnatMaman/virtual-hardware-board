@@ -1,7 +1,7 @@
 """A board assembled from its configuration.
 
 Every supported chip is the same machine: CPU, address space, clock, interrupt
-controller, a system-control block and a set of GPIO ports, all described by the
+controller, a system-control block, a set of GPIO ports and optional UARTs, all described by the
 board's `config.yaml`. What differs per chip is only named by a `BoardSpec`: the
 config file, the GPIO implementation and the memory-access model.
 A new board is therefore a `BoardSpec` and a one-line subclass, not a copy of this file.
@@ -22,6 +22,7 @@ from simulator.core.cpu import CortexM
 from simulator.core.interrupt_controller import InterruptController
 from simulator.core.memmap import AddressSpace
 from simulator.core.sysctl import SysCtl
+from simulator.core.uart import Uart
 from simulator.interfaces.board import Board
 from simulator.interfaces.memory_access import MemoryAccessModel
 from simulator.interfaces.peripheral import Peripheral
@@ -60,6 +61,7 @@ class ConfiguredBoard(Board):
         self._peripherals: dict[str, Peripheral] = {}
         self._init_sysctl()
         self._init_gpio()
+        self._init_uart()
         self._wire_clock_and_interrupts()
 
     def _pin_data_mask(self) -> int:
@@ -95,6 +97,15 @@ class ConfiguredBoard(Board):
                 cfg, data_mask=data_mask, initial_value=0, base_addr=base, name=name
             )
             self._register(name, base, cfg.port_size, gpio)
+
+    def _init_uart(self) -> None:
+        """One `Uart` per port of the optional `uart` configuration section."""
+        cfg = self.config.uart
+        if cfg is None:
+            return
+        for name, base in cfg.ports.items():
+            uart = Uart(cfg.layout, base_addr=base, name=name, size=cfg.port_size)
+            self._register(name, base, cfg.port_size, uart)
 
     def _wire_clock_and_interrupts(self) -> None:
         """Subscribe the CPU and every peripheral to the clock and interrupt controller."""

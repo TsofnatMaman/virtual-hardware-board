@@ -19,6 +19,7 @@ from simulator.core.board import (
 )
 from simulator.debug.defaults import DEFAULT_HOST, DEFAULT_PORT
 from simulator.debug.session import DebugSession
+from simulator.debug.uart_console import echo_uart_output
 
 
 class _DebugHandler(socketserver.StreamRequestHandler):
@@ -118,6 +119,7 @@ def main() -> int:
         )
 
     board = create_board(args.board)
+    echo_uart_output(board)
     if args.firmware:
         _load_firmware(board, args.firmware)
         board.reset()

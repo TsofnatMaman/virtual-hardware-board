@@ -166,6 +166,25 @@ copied project in another VS Code window and press F5.
 7. Use **Continue / Step Over / Step Into** in VS Code and watch GPIO/LED changes
    in the GUI window.
 
+## UART (serial output)
+
+Every board has UARTs (TM4C123: `UART0`-`UART7`, STM32F4: `USART1`/`2`/`3`/`6`, STM32C031:
+`USART1`/`2`). Whatever the firmware writes to a UART data register is printed in the terminal
+that runs the simulator (`python -m simulator_gui ...` or `python -m simulator.debug.server ...`),
+so `printf`-style debugging works as on real hardware.
+Try it: `firmware/uart_hello/<board>/main.c` sends `Hello, UART` in a loop.
+
+```bash
+make -f firmware/Makefile BOARD=tm4c123 MAIN=firmware/uart_hello/tm4c/main.c OUT=build/uart.bin
+python -m simulator_gui --board tm4c123 --firmware build/uart.bin
+```
+
+The transmitter is always ready (no waiting for the baud rate), the receive side takes bytes
+from the host: `board.peripherals["UART0"].feed(b"text")`. In Python, what was sent is in
+`board.peripherals["UART0"].transmitted`. Registers other than data and status just store
+what the firmware writes. A new chip declares its UART ports and register layout in the
+`uart:` section of its `config.yaml` (see `simulator/tm4c/config.yaml`); no code is needed.
+
 ## Project structure
 
 ```text

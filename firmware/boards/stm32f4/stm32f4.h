@@ -22,4 +22,12 @@
 
 #define RCC_AHB1ENR_GPIODEN  (1U << 3U)
 
+// USART1: clock enable, status and data registers
+#define RCC_APB2ENR_R    (*((volatile unsigned int *)0x40023844U))
+#define USART1_SR_R      (*((volatile unsigned int *)0x40011000U))
+#define USART1_DR_R      (*((volatile unsigned int *)0x40011004U))
+
+#define RCC_APB2ENR_USART1EN  (1U << 4U)
+#define USART_SR_TXE          (1U << 7U)  // transmit data register empty
+
 #endif // STM32F4_H__

@@ -174,3 +174,33 @@ def test_a_compiler_warning_fails_the_build(tmp_path):
         check=False,
     )
     assert result.returncode != 0 and "unused" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "board_key,example,uart",
+    [
+        ("tm4c123", "uart_hello/tm4c/main.c", "UART0"),
+        ("stm32c031", "uart_hello/stm32/main.c", "USART1"),
+        ("stm32f4", "uart_hello/stm32f4/main.c", "USART1"),
+    ],
+)
+def test_uart_example_greets_through_the_uart(tmp_path, board_key, example, uart):
+    out = tmp_path / "app.bin"
+    result = run(
+        [
+            "make",
+            "-f",
+            str(ROOT / "firmware" / "Makefile"),
+            f"BOARD={board_key}",
+            f"MAIN={ROOT / 'firmware' / example}",
+            f"OUT={out}",
+            f"EXTRA_CFLAGS={WARNINGS_ARE_ERRORS}",
+        ],
+        ROOT,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    board = create_board(board_key)
+    load_and_reset(board, out)
+    board.step(20_000)
+    sent = bytes(board.peripherals[uart].transmitted)
+    assert sent.startswith(b"Hello, UART\r\nHello, UART\r\n"), sent[:40]  # nosec B101
