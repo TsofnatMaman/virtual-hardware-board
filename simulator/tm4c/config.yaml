@@ -64,6 +64,25 @@ pins:
     SW1: 0x10
     SW2: 0x01
 
+uart:
+  port_size: 0x1000
+  ports:
+    UART0: 0x4000C000
+    UART1: 0x4000D000
+    UART2: 0x4000E000
+    UART3: 0x4000F000
+    UART4: 0x40010000
+    UART5: 0x40011000
+    UART6: 0x40012000
+    UART7: 0x40013000
+  layout:  # ARM PrimeCell PL011: UARTDR, UARTFR (TXFE bit 7, RXFE bit 4)
+    tx_data: 0x000
+    rx_data: 0x000
+    status: 0x018
+    status_tx_idle: 0x80
+    status_rx_data: 0x00
+    status_rx_empty: 0x10
+
 nvic:
   irq:
     GPIO_PORTA: 0

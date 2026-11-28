@@ -10,7 +10,7 @@ from simulator_gui.controller import SimulationState
 class TopBar(QtWidgets.QFrame):
     def __init__(self, board_name: str, parent: QtWidgets.QWidget | None = None):
         super().__init__(parent)
-        self.setFrameShape(QtWidgets.QFrame.NoFrame)
+        self.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
 
         self._name_label = QtWidgets.QLabel(board_name)
         self._state_label = QtWidgets.QLabel("Paused")
@@ -22,4 +22,10 @@ class TopBar(QtWidgets.QFrame):
         layout.addWidget(self._state_label)
 
     def set_state(self, state: SimulationState) -> None:
-        self._state_label.setText("Running" if state == SimulationState.RUNNING else "Paused")
+        if state == SimulationState.RUNNING:
+            label = "Running"
+        elif state == SimulationState.EXTERNAL:
+            label = "External"
+        else:
+            label = "Paused"
+        self._state_label.setText(label)

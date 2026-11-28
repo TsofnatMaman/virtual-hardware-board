@@ -18,7 +18,7 @@ BOARD-SPECIFIC CONTEXT:
 To understand how CPU addresses map to these registers, see:
   board = create_board("stm32f4")
   print(board.memory_access_model.description)
-  
+
 This shows that STM32F4 uses STM32F4DirectAccessModel, which maps
 addresses directly to registers by offset.
 
@@ -93,9 +93,11 @@ class STM32BitSetResetRegister(WriteOnlyRegister):
         set_mask = val & self._data_mask
         reset_mask = (val >> 16) & self._data_mask
 
+        # Reference manual: if both BSx and BRx are set for a pin, BSx (set) wins,
+        # so apply the resets first and the sets last.
         current = self.odr.read(4)
-        current |= set_mask
         current &= ~reset_mask
+        current |= set_mask
         self.odr.write(4, current & self._data_mask)
 
 

@@ -18,6 +18,8 @@ Simple example firmware that demonstrates GPIO control on the TM4C123.
 - `boards/tm4c123/tm4c.h` - TM4C register definitions
 - `boards/stm32c031/linker.ld` - STM32C031 linker script
 - `boards/stm32c031/stm32c031.h` - STM32C031 register definitions
+- `boards/stm32f4/linker.ld`, `boards/stm32f4/stm32f4.h` - STM32F4 Discovery linker script and registers
+- `led_blink/stm32f4/main.c` - STM32F4 Discovery running light on LD3-LD6
 - `Makefile` - Unified build system
 
 ## Building
@@ -45,6 +47,7 @@ Linux/macOS:
 ```bash
 make -f firmware/Makefile BOARD=tm4c123 MAIN=firmware/led_blink/tm4c/main.c
 make -f firmware/Makefile BOARD=stm32c031 MAIN=firmware/led_blink/stm32/main.c
+make -f firmware/Makefile BOARD=stm32f4 MAIN=firmware/led_blink/stm32f4/main.c
 ```
 
 Windows (PowerShell + MinGW):
@@ -56,6 +59,15 @@ mingw32-make -f firmware/Makefile BOARD=stm32c031 MAIN=firmware/led_blink/stm32/
 If you run from inside `firmware/`, drop the `firmware/` prefix in the paths.
 
 This produces `firmware.bin` next to the selected `main.c` by default.
+
+### Adding a board
+
+1. Create `boards/<board>/linker.ld` and a register header (copy an existing board;
+   the `FLASH`/`SRAM` origins must match the simulator's memory map).
+2. Add a branch for it in `Makefile` (`CPU := ...`, `BOARD_DIR := ...`) and extend the
+   error message.
+3. Add the same files to `templates/c_project/` and a debug configuration to its
+   `.vscode/launch.json` (see the template README).
 
 ### Running in GUI (STM32C031)
 

@@ -68,6 +68,30 @@ GpioConfig = Union[Tm4cGpioConfig, Stm32GpioConfig]
 
 
 @dataclass(frozen=True)
+class UartLayout:
+    """Register layout of one UART family: where the data and status registers are.
+
+    The status register is a function of the UART state: `status_tx_idle` bits are
+    always set (transmission is instantaneous), `status_rx_data` bits are set while the
+    receive FIFO holds a byte and `status_rx_empty` bits while it is empty.
+    """
+
+    tx_data: int
+    rx_data: int
+    status: int
+    status_tx_idle: int
+    status_rx_data: int
+    status_rx_empty: int
+
+
+@dataclass(frozen=True)
+class UartConfig:
+    ports: dict[str, int]
+    port_size: int
+    layout: UartLayout
+
+
+@dataclass(frozen=True)
 class SysCtlConfig:
     base: int
     registers: dict[str, int]
@@ -93,6 +117,7 @@ class SimulatorConfig:
     sysctl: SysCtlConfig
     pins: PinsConfig
     nvic: NvicConfig
+    uart: Optional[UartConfig] = None
 
 
 # Configuration cache with thread safety
@@ -160,6 +185,7 @@ def _parse_simulator_cfg_from_dict(raw: dict[str, Any]) -> SimulatorConfig:
                 switches={k: int(v) for k, v in pins.get("switches", {}).items()},
             ),
             nvic=_build_nvic_cfg(nvic_raw),
+            uart=_build_uart_config(raw.get("uart")),
         )
     except KeyError as exc:
         raise ConfigurationError(f"Missing required config key: {exc}") from exc
@@ -168,6 +194,17 @@ def _parse_simulator_cfg_from_dict(raw: dict[str, Any]) -> SimulatorConfig:
 
     _validate_memory_config(cfg.memory)
     return cfg
+
+
+def _build_uart_config(uart_raw: Optional[dict[str, Any]]) -> Optional[UartConfig]:
+    """The optional `uart` section: ports, size and the register layout."""
+    if uart_raw is None:
+        return None
+    return UartConfig(
+        ports={k: int(v) for k, v in uart_raw["ports"].items()},
+        port_size=int(uart_raw["port_size"]),
+        layout=UartLayout(**{k: int(v) for k, v in uart_raw["layout"].items()}),
+    )
 
 
 def _build_gpio_config(gpio_raw: dict[str, Any]) -> GpioConfig:

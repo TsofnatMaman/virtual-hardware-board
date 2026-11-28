@@ -6,19 +6,20 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Iterable
 
+from simulator.interfaces.cpu import CpuSnapshot
 from simulator_gui.backend import SimulatorBackend
 from simulator_gui.components.base import ComponentController
-from simulator.interfaces.cpu import CpuSnapshot
 
 try:
-    import psutil  # type: ignore[import-untyped]
-except Exception:  # pragma: no cover - optional dependency
+    import psutil
+except ImportError:  # pragma: no cover - psutil is optional
     psutil = None
 
 
 class SimulationState(Enum):
     RUNNING = auto()
     PAUSED = auto()
+    EXTERNAL = auto()
 
 
 @dataclass
@@ -65,6 +66,12 @@ class SimulationController:
 
     def set_running(self, running: bool) -> None:
         self._state = SimulationState.RUNNING if running else SimulationState.PAUSED
+
+    def set_external(self, external: bool) -> None:
+        if external:
+            self._state = SimulationState.EXTERNAL
+        elif self._state == SimulationState.EXTERNAL:
+            self._state = SimulationState.PAUSED
 
     def reset(self) -> None:
         self._backend.reset()

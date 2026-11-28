@@ -1,4 +1,12 @@
 engines:
+  bandit:
+    exclude_paths:
+      - "tests/**"  # test helpers start git/make/gdb with fixed argument lists
+      - "quality/process.py"  # the one place the quality tools start programs
+  semgrep:
+    exclude_paths:
+      - "tests/**"
+      - "quality/process.py"
   pylint:
     enabled: true
     config:
@@ -13,3 +21,5 @@ engines:
     enabled: true
   duplication:
     enabled: true
+exclude_paths:
+  - "tools/cmsis_dap_vhid/vhidmini2_src/**"  # unmodified Microsoft driver sample
