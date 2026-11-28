@@ -10,6 +10,7 @@ import pytest
 
 pytest.importorskip("unicorn")
 
+from quality.process import run  # noqa: E402
 from simulator import create_board  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -135,7 +136,7 @@ def test_bundled_examples_build_and_boot(tmp_path, board_key, example):
         f"MAIN={ROOT / 'firmware' / example}",
         f"OUT={out}",
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    result = run(cmd, ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
     board = create_board(board_key)
     load_and_reset(board, out)

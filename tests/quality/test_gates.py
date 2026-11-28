@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import subprocess
+from types import SimpleNamespace
 
 import pytest
 
@@ -282,28 +282,14 @@ class TestDuplication:
 
 def test_pylint_output_without_findings_is_an_empty_list(make_tree, monkeypatch):
     monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout="", stderr=""),
+        duplication, "run", lambda *a, **k: SimpleNamespace(stdout="", returncode=0)
     )
     assert duplication.check(make_tree({"simulator/a.py": ""})) == []
 
 
 @pytest.mark.parametrize(
     "module",
-    [
-        "layers",
-        "hygiene",
-        "magic",
-        "size",
-        "suppressions",
-        "docs",
-        "secrets",
-        "scope",
-        "duplication",
-    ],
+    [layers, hygiene, magic, size, suppressions, docs, secrets, scope, duplication],
 )
 def test_every_gate_module_has_a_docstring_stating_its_rule(module):
-    import importlib
-
-    assert importlib.import_module(f"quality.gates.{module}").__doc__
+    assert module.__doc__

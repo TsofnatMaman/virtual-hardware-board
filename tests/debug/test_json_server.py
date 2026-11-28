@@ -88,7 +88,7 @@ def test_errors_are_reported_without_closing_the_connection(server):
 
 
 def test_two_clients_share_one_session(server):
-    srv, board = server
+    srv, _board = server
     a, b = Client(srv.server_address[1]), Client(srv.server_address[1])
     a.call("write_mem", address=0x20000200, data="01020304")
     assert (

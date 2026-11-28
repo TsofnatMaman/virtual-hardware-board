@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import socket
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -12,11 +11,12 @@ import pytest
 
 pytest.importorskip("unicorn")
 
+from quality.process import run as run_process  # noqa: E402
 from simulator import create_board  # noqa: E402
 from simulator.debug import GdbRemoteServer, GdbTarget  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
-from toolchain import GDB, needs_gdb, needs_toolchain  # noqa: E402
+from toolchain import GDB, ROOT, needs_gdb, needs_toolchain  # noqa: E402
 
 pytestmark = [pytest.mark.integration, needs_toolchain, needs_gdb]
 
@@ -72,12 +72,8 @@ def fixture_gdb_session(build_project, tmp_path):
                 break
             except OSError:
                 threading.Event().wait(0.05)
-        proc = subprocess.run(
-            [GDB, "-q", "-batch", "-x", str(script), str(elf)],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+        proc = run_process(
+            [GDB, "-q", "-batch", "-x", str(script), str(elf)], ROOT, timeout=timeout
         )
         return proc.stdout + proc.stderr
 
