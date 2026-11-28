@@ -19,8 +19,9 @@ def run(
     executable = shutil.which(command[0])
     if executable is None:
         raise FileNotFoundError(f"program not found: {command[0]}")
-    return subprocess.run(  # nosemgrep: arguments are a list, there is no shell
-        [executable, *command[1:]],
+    # Arguments are a list and there is no shell, so nothing is interpreted.
+    return subprocess.run(  # nosemgrep
+        [executable, *command[1:]],  # nosemgrep
         cwd=cwd,
         capture_output=capture,
         text=True,
