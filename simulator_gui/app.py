@@ -130,6 +130,24 @@ def _resolve_board(args: argparse.Namespace, board, board_key: str | None):
     return board, board_key
 
 
+def _show_window(args, controller, layout, instances, uarts, external_clock) -> int:
+    """Open the main window (with a UART console if the chip has UARTs); returns on close."""
+    app = QtWidgets.QApplication(sys.argv)
+    # With a debugger attached it owns the clock: the GUI only repaints.
+    window = MainWindow(
+        controller, layout, instances, cycles_per_tick=args.cycles, tick_ms=args.tick_ms,
+        external_clock=external_clock,
+    )  # fmt: skip
+    if uarts:
+        window.add_uart_console(uarts)
+    window.resize(
+        layout.canvas.width + REGISTER_PANEL_WIDTH,
+        layout.canvas.height + BARS_HEIGHT + (UART_CONSOLE_HEIGHT if uarts else 0),
+    )
+    window.show()
+    return app.exec()
+
+
 def run_gui(
     argv: list[str] | None = None,
     *,
@@ -154,20 +172,9 @@ def run_gui(
     # Qt's event loop blocks Python's SIGINT handling; restore the default so
     # Ctrl+C in the terminal quits the simulator as users expect.
     signal.signal(signal.SIGINT, signal.SIG_DFL)
-    app = QtWidgets.QApplication(sys.argv)
-    # With a debugger attached it owns the clock: the GUI only repaints.
-    window = MainWindow(
-        controller, layout, instances, cycles_per_tick=args.cycles, tick_ms=args.tick_ms,
-        external_clock=external_clock or debugger,
-    )  # fmt: skip
-    if uarts:
-        window.add_uart_console(uarts)
-    window.resize(
-        layout.canvas.width + REGISTER_PANEL_WIDTH,
-        layout.canvas.height + BARS_HEIGHT + (UART_CONSOLE_HEIGHT if uarts else 0),
+    exit_code = _show_window(
+        args, controller, layout, instances, uarts, external_clock or debugger
     )
-    window.show()
-    exit_code = app.exec()
 
     _stop_gdb_server(gdb)
     return exit_code
