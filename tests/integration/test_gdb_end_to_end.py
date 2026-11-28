@@ -86,7 +86,7 @@ def fixture_gdb_session(build_project, tmp_path):
 
 
 def test_download_break_at_main_and_step(gdb_session):
-    run, board = gdb_session
+    run, _board = gdb_session
     out = run(
         "monitor reset\nload\nmonitor reset\ntbreak main\ncontinue\nnext\nnext\ninfo registers pc"
     )

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import struct
-import sys
-from pathlib import Path
 
 import pytest
 
@@ -14,13 +12,7 @@ pytest.importorskip("unicorn")
 from simulator import create_board  # noqa: E402
 from simulator.debug.session import DebugSession  # noqa: E402
 
-PROXY_PATH = (
-    Path(__file__).resolve().parents[2] / "tools" / "cmsis_dap_proxy" / "proxy.py"
-)
-spec = importlib.util.spec_from_file_location("cmsis_dap_proxy", PROXY_PATH)
-proxy = importlib.util.module_from_spec(spec)
-sys.modules["cmsis_dap_proxy"] = proxy  # dataclasses needs the module registered
-spec.loader.exec_module(proxy)
+proxy = importlib.import_module("tools.cmsis_dap_proxy.proxy")
 
 DHCSR, DCRSR, DCRDR = 0xE000EDF0, 0xE000EDF4, 0xE000EDF8
 APnDP, RnW = 1, 2

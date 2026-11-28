@@ -7,85 +7,56 @@ This is the user-mode side of the USB pipeline.
 from __future__ import annotations
 
 import argparse
-import ctypes
-import json
 import logging
-import os
 import socket
 import threading
 import time
-from ctypes import wintypes
-from dataclasses import dataclass
 from typing import Optional
 
-DAP_PACKET_SIZE = 64
-DAP_OK = 0x00
-DAP_ERROR = 0xFF
-DAP_TRANSFER_OK = 0x01
-DAP_TRANSFER_WAIT = 0x02
-DAP_TRANSFER_FAULT = 0x04
-DAP_TRANSFER_ERROR = 0x08
-DAP_TRANSFER_MISMATCH = 0x10
-
-# DAP_Transfer request bit definitions
-REQ_APnDP = 1 << 0
-REQ_RnW = 1 << 1
-REQ_A2 = 1 << 2
-REQ_A3 = 1 << 3
-REQ_MATCH_VALUE = 1 << 4
-REQ_MATCH_MASK = 1 << 5
-REQ_TIME_STAMP = 1 << 7
-
-# CMSIS-DAP command IDs (v1/v2 share most IDs)
-CMD_DAP_INFO = 0x00
-CMD_DAP_HOST_STATUS = 0x01
-CMD_DAP_CONNECT = 0x02
-CMD_DAP_DISCONNECT = 0x03
-CMD_DAP_TRANSFER_CONFIGURE = 0x04
-CMD_DAP_TRANSFER = 0x05
-CMD_DAP_TRANSFER_BLOCK = 0x06
-CMD_DAP_WRITE_ABORT = 0x08
-CMD_DAP_DELAY = 0x09
-CMD_DAP_RESET_TARGET = 0x0A
-CMD_DAP_SWJ_SEQUENCE = 0x12
-CMD_DAP_SWD_CONFIGURE = 0x13
-CMD_DAP_JTAG_CONFIGURE = 0x15
-CMD_DAP_SWO_TRANSPORT = 0x17
-CMD_DAP_SWD_SEQUENCE = 0x1D
-CMD_DAP_UART_TRANSPORT = 0x1F
-CMD_DAP_EXECUTE_COMMANDS = 0x7F
-CMD_DAP_QUEUE_COMMANDS = 0x7E
-
-# DAP_Info IDs
-INFO_VENDOR_NAME = 0x01
-INFO_PRODUCT_NAME = 0x02
-INFO_SERIAL_NUMBER = 0x03
-INFO_PROTOCOL_VERSION = 0x04
-INFO_TARGET_DEVICE_VENDOR = 0x05
-INFO_TARGET_DEVICE_NAME = 0x06
-INFO_TARGET_BOARD_VENDOR = 0x07
-INFO_TARGET_BOARD_NAME = 0x08
-INFO_PRODUCT_FIRMWARE_VERSION = 0x09
-INFO_CAPABILITIES = 0xF0
-INFO_TEST_DOMAIN_TIMER = 0xF1
-INFO_UART_RX_BUFFER_SIZE = 0xFB
-INFO_UART_TX_BUFFER_SIZE = 0xFC
-INFO_SWO_BUFFER_SIZE = 0xFD
-INFO_PACKET_COUNT = 0xFE
-INFO_PACKET_SIZE = 0xFF
-
-# Core debug register addresses (System Control Space)
-CPUID_ADDR = 0xE000ED00
-DHCSR_ADDR = 0xE000EDF0
-DCRSR_ADDR = 0xE000EDF4
-DCRDR_ADDR = 0xE000EDF8
-DEMCR_ADDR = 0xE000EDFC
-
-# FPB (Flash Patch and Breakpoint) registers
-FPB_BASE = 0xE0002000
-FP_CTRL_ADDR = FPB_BASE + 0x00
-FP_REMAP_ADDR = FPB_BASE + 0x04
-FP_COMP_BASE = FPB_BASE + 0x08
+from .dap_constants import (
+    BYTE_MASK,
+    CAPABILITY_SWD,
+    CMD_DAP_CONNECT,
+    CMD_DAP_DELAY,
+    CMD_DAP_DISCONNECT,
+    CMD_DAP_INFO,
+    CMD_DAP_JTAG_CONFIGURE,
+    CMD_DAP_RESET_TARGET,
+    CMD_DAP_SWD_CONFIGURE,
+    CMD_DAP_SWJ_SEQUENCE,
+    CMD_DAP_SWO_TRANSPORT,
+    CMD_DAP_TRANSFER,
+    CMD_DAP_TRANSFER_BLOCK,
+    CMD_DAP_TRANSFER_CONFIGURE,
+    CMD_DAP_WRITE_ABORT,
+    DAP_ERROR,
+    DAP_OK,
+    DAP_PACKET_SIZE,
+    DAP_TRANSFER_ERROR,
+    DAP_TRANSFER_FAULT,
+    DAP_TRANSFER_OK,
+    DHCSR_ADDR,
+    INFO_CAPABILITIES,
+    INFO_PACKET_COUNT,
+    INFO_PACKET_SIZE,
+    INFO_PRODUCT_FIRMWARE_VERSION,
+    INFO_PRODUCT_NAME,
+    INFO_PROTOCOL_VERSION,
+    INFO_SERIAL_NUMBER,
+    INFO_TARGET_BOARD_NAME,
+    INFO_TARGET_BOARD_VENDOR,
+    INFO_TARGET_DEVICE_NAME,
+    INFO_TARGET_DEVICE_VENDOR,
+    INFO_VENDOR_NAME,
+    REQ_A2,
+    REQ_A3,
+    REQ_TIME_STAMP,
+    REQ_APnDP,
+    REQ_RnW,
+)
+from .debug_client import DebugClient
+from .hid_bridge import HidBridge
+from .register_file import DebugRegisterFile, TransferConfig
 
 
 def _pad_packet(payload: bytes, packet_size: int) -> bytes:
@@ -104,375 +75,6 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
         chunks.append(chunk)
         remaining -= len(chunk)
     return b"".join(chunks)
-
-
-if os.name == "nt":
-    _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _CreateFileW = _KERNEL32.CreateFileW
-    _ReadFile = _KERNEL32.ReadFile
-    _WriteFile = _KERNEL32.WriteFile
-    _CloseHandle = _KERNEL32.CloseHandle
-
-    _CreateFileW.argtypes = [
-        wintypes.LPCWSTR,
-        wintypes.DWORD,
-        wintypes.DWORD,
-        wintypes.LPVOID,
-        wintypes.DWORD,
-        wintypes.DWORD,
-        wintypes.HANDLE,
-    ]
-    _CreateFileW.restype = wintypes.HANDLE
-    _ReadFile.argtypes = [
-        wintypes.HANDLE,
-        wintypes.LPVOID,
-        wintypes.DWORD,
-        ctypes.POINTER(wintypes.DWORD),
-        wintypes.LPVOID,
-    ]
-    _ReadFile.restype = wintypes.BOOL
-    _WriteFile.argtypes = [
-        wintypes.HANDLE,
-        wintypes.LPCVOID,
-        wintypes.DWORD,
-        ctypes.POINTER(wintypes.DWORD),
-        wintypes.LPVOID,
-    ]
-    _WriteFile.restype = wintypes.BOOL
-    _CloseHandle.argtypes = [wintypes.HANDLE]
-    _CloseHandle.restype = wintypes.BOOL
-else:
-    _KERNEL32 = None
-    _CreateFileW = None
-    _ReadFile = None
-    _WriteFile = None
-    _CloseHandle = None
-
-GENERIC_READ = 0x80000000
-GENERIC_WRITE = 0x40000000
-FILE_SHARE_READ = 0x00000001
-FILE_SHARE_WRITE = 0x00000002
-OPEN_EXISTING = 0x00000003
-FILE_ATTRIBUTE_NORMAL = 0x00000080
-INVALID_HANDLE_VALUE = wintypes.HANDLE(-1).value
-
-
-def _raise_last_error(message: str) -> None:
-    err = ctypes.get_last_error()
-    raise OSError(err, f"{message} (WinError {err})")
-
-
-class HidBridge:
-    def __init__(self, path: str, packet_size: int) -> None:
-        self._path = path
-        self._packet_size = packet_size
-        self._handle: Optional[int] = None
-
-    def open(self) -> None:
-        if os.name != "nt":
-            raise RuntimeError("Bridge mode is only supported on Windows")
-        if self._handle is not None:
-            return
-        handle = _CreateFileW(
-            self._path,
-            GENERIC_READ | GENERIC_WRITE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL,
-            None,
-        )
-        if handle == INVALID_HANDLE_VALUE:
-            _raise_last_error(f"CreateFile failed for {self._path}")
-        self._handle = handle
-
-    def close(self) -> None:
-        if self._handle is None:
-            return
-        _CloseHandle(self._handle)
-        self._handle = None
-
-    def read_packet(self) -> bytes:
-        if self._handle is None:
-            raise RuntimeError("Bridge not open")
-        buffer = (ctypes.c_ubyte * self._packet_size)()
-        bytes_read = wintypes.DWORD(0)
-        ok = _ReadFile(
-            self._handle,
-            buffer,
-            self._packet_size,
-            ctypes.byref(bytes_read),
-            None,
-        )
-        if not ok:
-            _raise_last_error("ReadFile failed")
-        if bytes_read.value == 0:
-            return b""
-        return bytes(buffer[: bytes_read.value])
-
-    def write_packet(self, payload: bytes) -> None:
-        if self._handle is None:
-            raise RuntimeError("Bridge not open")
-        if len(payload) != self._packet_size:
-            payload = payload[: self._packet_size].ljust(self._packet_size, b"\x00")
-        bytes_written = wintypes.DWORD(0)
-        ok = _WriteFile(
-            self._handle,
-            payload,
-            self._packet_size,
-            ctypes.byref(bytes_written),
-            None,
-        )
-        if not ok:
-            _raise_last_error("WriteFile failed")
-        if bytes_written.value != self._packet_size:
-            raise RuntimeError("Short write to bridge")
-
-
-class DebugClient:
-    def __init__(self, host: str, port: int, timeout: float = 2.0) -> None:
-        self.host = host
-        self.port = port
-        self.timeout = timeout
-        self._sock: Optional[socket.socket] = None
-        self._file = None
-        self._next_id = 1
-
-    def _connect(self) -> None:
-        if self._sock:
-            return
-        sock = socket.create_connection((self.host, self.port), timeout=self.timeout)
-        sock.settimeout(self.timeout)
-        self._sock = sock
-        self._file = sock.makefile("rwb")
-
-    def close(self) -> None:
-        if self._file:
-            self._file.close()
-        if self._sock:
-            self._sock.close()
-        self._file = None
-        self._sock = None
-
-    def request(self, cmd: str, **kwargs: object) -> dict:
-        self._connect()
-        assert self._file is not None
-        req_id = self._next_id
-        self._next_id += 1
-        payload = {"id": req_id, "cmd": cmd}
-        payload.update(kwargs)
-        self._file.write((json.dumps(payload) + "\n").encode("utf-8"))
-        self._file.flush()
-        line = self._file.readline()
-        if not line:
-            self.close()
-            raise RuntimeError("Debug server disconnected")
-        response = json.loads(line.decode("utf-8"))
-        if not response.get("ok", False):
-            raise RuntimeError(response.get("error", "Unknown debug error"))
-        return response.get("result", {})
-
-    def read_mem(self, address: int, size: int) -> bytes:
-        result = self.request("read_mem", address=address, size=size)
-        return bytes.fromhex(result.get("data", ""))
-
-    def write_mem(self, address: int, data: bytes) -> None:
-        self.request("write_mem", address=address, data=data.hex())
-
-    def read_reg(self, index: int) -> int:
-        result = self.request("read_reg", index=index)
-        return int(result.get("value", 0))
-
-    def write_reg(self, index: int, value: int) -> None:
-        self.request("write_reg", index=index, value=value)
-
-    def reset(self) -> None:
-        self.request("reset")
-
-    def step(self) -> dict:
-        return self.request("step")
-
-    def halt(self) -> None:
-        self.request("halt")
-
-    def set_breakpoint(self, address: int) -> None:
-        self.request("set_bp", address=address)
-
-    def clear_breakpoint(self, address: int) -> None:
-        self.request("clear_bp", address=address)
-
-
-@dataclass
-class TransferConfig:
-    idle_cycles: int = 0
-    retry_count: int = 0
-    match_retry: int = 0
-
-
-class DebugRegisterFile:
-    """Minimal emulation of Cortex-M debug registers for Keil."""
-
-    def __init__(self, debug_client: Optional[DebugClient], board_name: str) -> None:
-        self._client = debug_client
-        self._board_name = board_name
-        self._dhcsr = 0
-        self._dcrsr = 0
-        self._dcrdr = 0
-        self._demcr = 0
-        self._halted = False
-        self._debug_enabled = False
-
-        self._fpb_enabled = False
-        self._fpb_num = 6
-        self._fpb_comp: list[int | None] = [None] * self._fpb_num
-        self._fpb_comp_raw: list[int] = [0] * self._fpb_num
-        self._fpb_remap = 0
-
-    def read(self, address: int, size: int) -> int:
-        if address == CPUID_ADDR:
-            return self._cpuid()
-        if address == DHCSR_ADDR:
-            return self._read_dhcsr()
-        if address == DCRSR_ADDR:
-            return self._dcrsr
-        if address == DCRDR_ADDR:
-            return self._dcrdr
-        if address == DEMCR_ADDR:
-            return self._demcr
-        if address == FP_CTRL_ADDR:
-            return self._read_fpb_ctrl()
-        if address == FP_REMAP_ADDR:
-            return self._fpb_remap
-        if FP_COMP_BASE <= address < FP_COMP_BASE + 4 * self._fpb_num:
-            idx = (address - FP_COMP_BASE) // 4
-            return self._fpb_comp_raw[idx]
-        # Default for other SCS addresses
-        return 0
-
-    def write(self, address: int, size: int, value: int) -> None:
-        if address == DHCSR_ADDR:
-            self._write_dhcsr(value)
-            return
-        if address == DCRSR_ADDR:
-            self._write_dcrsr(value)
-            return
-        if address == DCRDR_ADDR:
-            self._dcrdr = value & 0xFFFFFFFF
-            return
-        if address == DEMCR_ADDR:
-            self._demcr = value & 0xFFFFFFFF
-            return
-        if address == FP_CTRL_ADDR:
-            self._fpb_enabled = bool(value & 1)
-            return
-        if address == FP_REMAP_ADDR:
-            self._fpb_remap = value & 0xFFFFFFFF
-            return
-        if FP_COMP_BASE <= address < FP_COMP_BASE + 4 * self._fpb_num:
-            idx = (address - FP_COMP_BASE) // 4
-            self._write_fpb_comp(idx, value)
-            return
-        # Ignore unknown debug regs
-
-    def set_halted(self, halted: bool) -> None:
-        self._halted = halted
-
-    def is_halted(self) -> bool:
-        return self._halted
-
-    def _cpuid(self) -> int:
-        # Default to Cortex-M4 if unknown; refine later per board.
-        if self._board_name.lower().startswith("stm32c031"):
-            # Cortex-M0+ (approximate)
-            return 0x410CC200
-        return 0x410FC241
-
-    def _read_dhcsr(self) -> int:
-        value = 0
-        if self._debug_enabled:
-            value |= 1 << 0  # C_DEBUGEN
-        if self._halted:
-            value |= 1 << 17  # S_HALT
-        value |= 1 << 16  # S_REGRDY (always ready)
-        return value
-
-    def _write_dhcsr(self, value: int) -> None:
-        if (value >> 16) != 0xA05F:
-            return
-        control = value & 0xFFFF
-        self._debug_enabled = bool(control & (1 << 0))
-        halt = bool(control & (1 << 1))
-        step = bool(control & (1 << 2))
-
-        if self._client is None:
-            self._halted = halt or step
-            return
-
-        if step:
-            self._client.step()
-            self._halted = True
-            return
-
-        if halt:
-            self._client.halt()
-            self._halted = True
-            return
-
-        # Run/resume
-        self._halted = False
-
-    def _write_dcrsr(self, value: int) -> None:
-        self._dcrsr = value & 0xFFFFFFFF
-        regsel = value & 0x1F
-        reg_write = bool(value & (1 << 16))
-
-        if self._client is None:
-            return
-
-        if reg_write:
-            self._write_core_reg(regsel, self._dcrdr)
-        else:
-            self._dcrdr = self._read_core_reg(regsel)
-
-    def _read_core_reg(self, regsel: int) -> int:
-        if self._client is None:
-            return 0
-        if 0 <= regsel <= 15:
-            return self._client.read_reg(regsel)
-        if regsel == 17:
-            # MSP - approximate with SP
-            return self._client.read_reg(13)
-        return 0
-
-    def _write_core_reg(self, regsel: int, value: int) -> None:
-        if self._client is None:
-            return
-        if 0 <= regsel <= 15:
-            self._client.write_reg(regsel, value)
-            return
-        # Ignore unsupported special registers for now.
-
-    def _read_fpb_ctrl(self) -> int:
-        num_code = (self._fpb_num & 0xF) << 4
-        return num_code | (1 if self._fpb_enabled else 0)
-
-    def _write_fpb_comp(self, idx: int, value: int) -> None:
-        if idx >= self._fpb_num:
-            return
-        self._fpb_comp_raw[idx] = value & 0xFFFFFFFF
-        enable = bool(value & 1)
-        addr = value & 0x1FFFFFFC
-        old_addr = self._fpb_comp[idx]
-        if self._client is None:
-            self._fpb_comp[idx] = addr if enable else None
-            return
-        if old_addr is not None and (not enable or old_addr != addr):
-            self._client.clear_breakpoint(old_addr)
-        if enable:
-            self._client.set_breakpoint(addr)
-            self._fpb_comp[idx] = addr
-        else:
-            self._fpb_comp[idx] = None
 
 
 class CmsisDapEmulator:
@@ -541,36 +143,25 @@ class CmsisDapEmulator:
         return bytes([CMD_DAP_INFO, len(info)]) + info
 
     def _info_payload(self, info_id: int) -> bytes:
-        if info_id == INFO_VENDOR_NAME:
-            return self._string(self.vendor_name)
-        if info_id == INFO_PRODUCT_NAME:
-            return self._string(self.product_name)
-        if info_id == INFO_SERIAL_NUMBER:
-            return self._string(self.serial_number)
-        if info_id == INFO_PROTOCOL_VERSION:
-            return self._string(self.protocol_version)
-        if info_id == INFO_TARGET_DEVICE_VENDOR:
-            return self._string("Virtual")
-        if info_id == INFO_TARGET_DEVICE_NAME:
-            return self._string(self.board_name)
-        if info_id == INFO_TARGET_BOARD_VENDOR:
-            return self._string("VirtualBoard")
-        if info_id == INFO_TARGET_BOARD_NAME:
-            return self._string(self.board_name)
-        if info_id == INFO_PRODUCT_FIRMWARE_VERSION:
-            return self._string(self.firmware_version)
-        if info_id == INFO_CAPABILITIES:
-            # Bit0: SWD supported
-            return bytes([0x01])
-        if info_id == INFO_PACKET_COUNT:
-            return bytes([self.packet_count & 0xFF])
-        if info_id == INFO_PACKET_SIZE:
-            return self.packet_size.to_bytes(2, "little")
-        if info_id in (INFO_TEST_DOMAIN_TIMER, INFO_UART_RX_BUFFER_SIZE):
-            return b""
-        if info_id in (INFO_UART_TX_BUFFER_SIZE, INFO_SWO_BUFFER_SIZE):
-            return b""
-        return b""
+        strings = {
+            INFO_VENDOR_NAME: self.vendor_name,
+            INFO_PRODUCT_NAME: self.product_name,
+            INFO_SERIAL_NUMBER: self.serial_number,
+            INFO_PROTOCOL_VERSION: self.protocol_version,
+            INFO_TARGET_DEVICE_VENDOR: "Virtual",
+            INFO_TARGET_DEVICE_NAME: self.board_name,
+            INFO_TARGET_BOARD_VENDOR: "VirtualBoard",
+            INFO_TARGET_BOARD_NAME: self.board_name,
+            INFO_PRODUCT_FIRMWARE_VERSION: self.firmware_version,
+        }
+        if info_id in strings:
+            return self._string(strings[info_id])
+        numbers = {
+            INFO_CAPABILITIES: bytes([CAPABILITY_SWD]),
+            INFO_PACKET_COUNT: bytes([self.packet_count & BYTE_MASK]),
+            INFO_PACKET_SIZE: self.packet_size.to_bytes(2, "little"),
+        }
+        return numbers.get(info_id, b"")
 
     def _string(self, value: str) -> bytes:
         return (value + "\x00").encode("utf-8")
@@ -623,117 +214,63 @@ class CmsisDapEmulator:
                 return bytes([CMD_DAP_RESET_TARGET, DAP_ERROR, 0])
         return bytes([CMD_DAP_RESET_TARGET, DAP_OK, 0])
 
+    def _transfer_one(
+        self, request: int, packet: bytes, offset: int
+    ) -> tuple[int, int | None, int]:
+        """Run one register access: (status, value read or None, next offset)."""
+        if request & REQ_TIME_STAMP:
+            return DAP_TRANSFER_ERROR, None, offset
+        is_ap = bool(request & REQ_APnDP)
+        reg_addr = (((request & REQ_A2) >> 2) | ((request & REQ_A3) >> 2)) * 4
+        try:
+            if request & REQ_RnW:
+                return DAP_TRANSFER_OK, self._transfer_read(is_ap, reg_addr), offset
+            if offset + 4 > len(packet):
+                return DAP_TRANSFER_ERROR, None, offset
+            value = int.from_bytes(packet[offset : offset + 4], "little")
+            self._transfer_write(is_ap, reg_addr, value)
+            return DAP_TRANSFER_OK, None, offset + 4
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logging.warning("Transfer failed: %s", exc)
+            return DAP_TRANSFER_FAULT, None, offset
+
     def _cmd_transfer(self, packet: bytes) -> bytes:
-        if len(packet) < 3:
+        if len(packet) < 3 or packet[0] != CMD_DAP_TRANSFER:
             return bytes([CMD_DAP_TRANSFER, 0, DAP_TRANSFER_ERROR])
-        if packet[0] != CMD_DAP_TRANSFER:
-            return bytes([CMD_DAP_TRANSFER, 0, DAP_TRANSFER_ERROR])
-
-        transfer_count = packet[2]
-        offset = 3
+        offset, executed, status = 3, 0, DAP_TRANSFER_OK
         responses: list[int] = []
-        status = DAP_TRANSFER_OK
-        executed = 0
-
-        for _ in range(transfer_count):
+        for _ in range(packet[2]):
             if offset >= len(packet):
                 status = DAP_TRANSFER_ERROR
                 break
-            request = packet[offset]
-            offset += 1
-
-            if request & REQ_TIME_STAMP:
-                status = DAP_TRANSFER_ERROR
+            status, value, offset = self._transfer_one(
+                packet[offset], packet, offset + 1
+            )
+            if status != DAP_TRANSFER_OK:
                 break
-
-            is_ap = bool(request & REQ_APnDP)
-            is_read = bool(request & REQ_RnW)
-            addr = ((request & REQ_A2) >> 2) | ((request & REQ_A3) >> 2)
-            reg_addr = addr * 4
-
-            if is_read:
-                try:
-                    value = self._transfer_read(is_ap, reg_addr)
-                except Exception as exc:  # pylint: disable=broad-exception-caught
-                    logging.warning("Transfer read failed: %s", exc)
-                    status = DAP_TRANSFER_FAULT
-                    break
-                responses.append(value)
-            else:
-                if offset + 4 > len(packet):
-                    status = DAP_TRANSFER_ERROR
-                    break
-                value = int.from_bytes(packet[offset : offset + 4], "little")
-                offset += 4
-                try:
-                    self._transfer_write(is_ap, reg_addr, value)
-                except Exception as exc:  # pylint: disable=broad-exception-caught
-                    logging.warning("Transfer write failed: %s", exc)
-                    status = DAP_TRANSFER_FAULT
-                    break
-
+            responses.extend([] if value is None else [value])
             executed += 1
-
-        resp = bytearray()
-        resp.append(CMD_DAP_TRANSFER)
-        resp.append(executed & 0xFF)
-        resp.append(status & 0xFF)
-        for value in responses:
-            resp.extend(value.to_bytes(4, "little"))
-        return bytes(resp)
+        header = bytes([CMD_DAP_TRANSFER, executed & BYTE_MASK, status & BYTE_MASK])
+        return header + b"".join(v.to_bytes(4, "little") for v in responses)
 
     def _cmd_transfer_block(self, packet: bytes) -> bytes:
-        if len(packet) < 5:
+        if len(packet) < 5 or packet[0] != CMD_DAP_TRANSFER_BLOCK:
             return bytes([CMD_DAP_TRANSFER_BLOCK, 0, 0, DAP_TRANSFER_ERROR])
-        if packet[0] != CMD_DAP_TRANSFER_BLOCK:
-            return bytes([CMD_DAP_TRANSFER_BLOCK, 0, 0, DAP_TRANSFER_ERROR])
-
-        transfer_count = int.from_bytes(packet[2:4], "little")
-        request = packet[4]
-        offset = 5
-        responses: list[int] = []
+        request, offset, executed = packet[4], 5, 0
+        count = int.from_bytes(packet[2:4], "little")
         status = DAP_TRANSFER_OK
-        executed = 0
-
         if request & REQ_TIME_STAMP:
-            status = DAP_TRANSFER_ERROR
-        else:
-            is_ap = bool(request & REQ_APnDP)
-            is_read = bool(request & REQ_RnW)
-            addr = ((request & REQ_A2) >> 2) | ((request & REQ_A3) >> 2)
-            reg_addr = addr * 4
-
-            for _ in range(transfer_count):
-                if is_read:
-                    try:
-                        value = self._transfer_read(is_ap, reg_addr)
-                    except Exception as exc:  # pylint: disable=broad-exception-caught
-                        logging.warning("Transfer block read failed: %s", exc)
-                        status = DAP_TRANSFER_FAULT
-                        break
-                    responses.append(value)
-                else:
-                    if offset + 4 > len(packet):
-                        status = DAP_TRANSFER_ERROR
-                        break
-                    value = int.from_bytes(packet[offset : offset + 4], "little")
-                    offset += 4
-                    try:
-                        self._transfer_write(is_ap, reg_addr, value)
-                    except Exception as exc:  # pylint: disable=broad-exception-caught
-                        logging.warning("Transfer block write failed: %s", exc)
-                        status = DAP_TRANSFER_FAULT
-                        break
-
-                executed += 1
-
-        resp = bytearray()
-        resp.append(CMD_DAP_TRANSFER_BLOCK)
-        resp.extend(executed.to_bytes(2, "little"))
-        resp.append(status & 0xFF)
-        for value in responses:
-            resp.extend(value.to_bytes(4, "little"))
-        return bytes(resp)
+            status, count = DAP_TRANSFER_ERROR, 0
+        responses: list[int] = []
+        for _ in range(count):
+            status, value, offset = self._transfer_one(request, packet, offset)
+            if status != DAP_TRANSFER_OK:
+                break
+            responses.extend([] if value is None else [value])
+            executed += 1
+        header = bytes([CMD_DAP_TRANSFER_BLOCK]) + executed.to_bytes(2, "little")
+        header += bytes([status & BYTE_MASK])
+        return header + b"".join(v.to_bytes(4, "little") for v in responses)
 
     def _transfer_read(self, is_ap: bool, reg_addr: int) -> int:
         if is_ap:
@@ -891,32 +428,27 @@ class CmsisDapEmulator:
             time.sleep(0)
 
 
-def run_proxy(args: argparse.Namespace) -> int:
-    debug_client = None
-    if not args.no_debug_server:
-        debug_client = DebugClient(args.debug_host, args.debug_port)
+def _serve_bridge(args: argparse.Namespace, emulator: CmsisDapEmulator) -> int:
+    """Serve the Windows virtual HID bridge until it closes."""
+    bridge = HidBridge(args.bridge_path, args.packet_size)
+    try:
+        bridge.open()
+        logging.info("Connected to bridge %s", args.bridge_path)
+        for data in iter(bridge.read_packet, b""):
+            bridge.write_packet(emulator.handle_packet(data))
+    finally:
+        bridge.close()
+    return 0
 
-    emulator = CmsisDapEmulator(
-        board_name=args.board,
-        debug_client=debug_client,
-        packet_size=args.packet_size,
-    )
 
-    if args.bridge:
-        bridge = HidBridge(args.bridge_path, args.packet_size)
-        try:
-            bridge.open()
-            logging.info("Connected to bridge %s", args.bridge_path)
-            while True:
-                data = bridge.read_packet()
-                if not data:
-                    break
-                response = emulator.handle_packet(data)
-                bridge.write_packet(response)
-        finally:
-            bridge.close()
-        return 0
+def _serve_driver(conn: socket.socket, args: argparse.Namespace, emulator) -> None:
+    """Answer DAP packets from one connected driver until it disconnects."""
+    with conn:
+        while data := _recv_exact(conn, args.packet_size):
+            conn.sendall(emulator.handle_packet(data))
 
+
+def _serve_tcp(args: argparse.Namespace, emulator: CmsisDapEmulator) -> int:
     with socket.create_server((args.listen_host, args.listen_port)) as server:
         logging.info(
             "Listening for driver on %s:%d", args.listen_host, args.listen_port
@@ -924,16 +456,22 @@ def run_proxy(args: argparse.Namespace) -> int:
         while True:
             conn, addr = server.accept()
             logging.info("Driver connected from %s:%d", addr[0], addr[1])
-            with conn:
-                while True:
-                    data = _recv_exact(conn, args.packet_size)
-                    if not data:
-                        break
-                    response = emulator.handle_packet(data)
-                    conn.sendall(response)
+            _serve_driver(conn, args, emulator)
             logging.info("Driver disconnected")
 
-    return 0
+
+def run_proxy(args: argparse.Namespace) -> int:
+    debug_client = None
+    if not args.no_debug_server:
+        debug_client = DebugClient(args.debug_host, args.debug_port)
+    emulator = CmsisDapEmulator(
+        board_name=args.board,
+        debug_client=debug_client,
+        packet_size=args.packet_size,
+    )
+    if args.bridge:
+        return _serve_bridge(args, emulator)
+    return _serve_tcp(args, emulator)
 
 
 def parse_args() -> argparse.Namespace:

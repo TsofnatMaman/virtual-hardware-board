@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ContextManager, Protocol
 
 from simulator.interfaces.board import Board
@@ -33,36 +33,31 @@ class BoardBackend(SimulatorBackend):
 
     board: Board
     lock: ContextManager | None = None
+    _guard: ContextManager = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if self.lock is None:
-            self.lock = nullcontext()
+        self._guard = self.lock if self.lock is not None else nullcontext()
 
     @property
     def board_name(self) -> str:
         return self.board.name
 
     def step(self, cycles: int) -> None:
-        assert self.lock is not None
-        with self.lock:
+        with self._guard:
             self.board.step(cycles)
 
     def reset(self) -> None:
-        assert self.lock is not None
-        with self.lock:
+        with self._guard:
             self.board.reset()
 
     def read(self, address: int, size: int) -> int:
-        assert self.lock is not None
-        with self.lock:
+        with self._guard:
             return self.board.read(address, size)
 
     def write(self, address: int, size: int, value: int) -> None:
-        assert self.lock is not None
-        with self.lock:
+        with self._guard:
             self.board.write(address, size, value)
 
     def cpu_snapshot(self) -> CpuSnapshot:
-        assert self.lock is not None
-        with self.lock:
+        with self._guard:
             return self.board.cpu.get_snapshot()

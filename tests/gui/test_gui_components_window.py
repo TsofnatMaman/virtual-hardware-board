@@ -9,11 +9,10 @@ import types
 from pathlib import Path
 
 import pytest
-from PySide6 import QtCore, QtWidgets
+from PySide6 import QtWidgets
 
 from simulator_gui import app as gui_app
 from simulator_gui.backend import BoardBackend
-from simulator_gui.components.base import ComponentController
 from simulator_gui.config import ComponentConfig, HardwareBinding, load_gui_config
 from simulator_gui.controller import SimulationController, SimulationState
 from simulator_gui.registry import ComponentRegistry, default_registry

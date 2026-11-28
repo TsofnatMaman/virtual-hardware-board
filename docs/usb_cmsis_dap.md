@@ -46,5 +46,5 @@ and register operations. This is the hard part.
    Optional smoke-test (pre-load a BIN):
    `python -m simulator.debug.server --board tm4c123 --firmware firmware/led_blink/tm4c/firmware.bin`
 2. Start the proxy:
-   `python tools/cmsis_dap_proxy/proxy.py --board tm4c123 --bridge`
+   `python -m tools.cmsis_dap_proxy.proxy --board tm4c123 --bridge`
 3. Load the driver and open Keil. The device should appear as CMSIS-DAP.

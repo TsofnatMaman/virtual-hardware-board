@@ -113,6 +113,19 @@ def _start_gdb_server(board, args: argparse.Namespace, lock):
     return stop, thread
 
 
+def _stop_gdb_server(gdb: tuple[threading.Event, threading.Thread] | None) -> None:
+    if gdb:
+        gdb[0].set()
+        gdb[1].join(timeout=GDB_JOIN_TIMEOUT_S)
+
+
+def _resolve_board(args: argparse.Namespace, board, board_key: str | None):
+    """The board given by the caller, or the one named on the command line."""
+    if board is None:
+        return _make_board(args), args.board
+    return board, board_key
+
+
 def run_gui(
     argv: list[str] | None = None,
     *,
@@ -122,8 +135,7 @@ def run_gui(
     external_clock: bool = False,
 ) -> int:
     args = _parse_args(argv if argv is not None else sys.argv[1:])
-    if board is None:
-        board, board_key = _make_board(args), args.board
+    board, board_key = _resolve_board(args, board, board_key)
     layout = _load_layout(args, board, board_key)
     instances = [default_registry().create(c) for c in layout.components]
 
@@ -149,9 +161,7 @@ def run_gui(
     window.show()
     exit_code = app.exec()
 
-    if gdb:
-        gdb[0].set()
-        gdb[1].join(timeout=GDB_JOIN_TIMEOUT_S)
+    _stop_gdb_server(gdb)
     return exit_code
 
 

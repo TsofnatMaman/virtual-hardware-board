@@ -121,6 +121,7 @@ only repaints.
 VS Code on a virtual board. Part 1 installs the simulator, part 2 creates a C project from the
 template and debugs it on the TM4C123, part 3 repeats the workflow on the STM32F4 Discovery.
 
+<!-- markdownlint-disable-next-line MD034 -->
 https://github.com/user-attachments/assets/6f823a3b-30b4-4865-92b4-15926950b2f9
 
 The repo ships `.vscode/launch.json` and `tasks.json`. Prerequisites: the

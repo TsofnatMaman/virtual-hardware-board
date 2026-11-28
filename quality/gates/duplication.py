@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import sys
 
 from quality.core import Finding, Tree
 from quality.limits import SOURCE_DIRS
+from quality.process import run
 
 BLOCK = re.compile(r"==([\w.]+):\[(\d+):(\d+)\]")  # ==module:[first line:last line]
 
@@ -20,13 +20,7 @@ def run_pylint(root) -> list[dict]:
         "--output-format=json",
         *SOURCE_DIRS,
     ]
-    out = subprocess.run(
-        [sys.executable, "-m", "pylint", *args],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout
+    out = run([sys.executable, "-m", "pylint", *args], root).stdout
     return json.loads(out or "[]")
 
 

@@ -18,12 +18,12 @@ Current scope
    Optional smoke-test (pre-load a BIN):
    `python -m simulator.debug.server --board tm4c123 --firmware firmware/led_blink/tm4c/firmware.bin`
 2. Start the proxy (bridge mode):
-   `python tools/cmsis_dap_proxy/proxy.py --board tm4c123 --bridge`
+   `python -m tools.cmsis_dap_proxy.proxy --board tm4c123 --bridge`
 
 The bridge reads/writes 64-byte packets from `\\.\CmsisDapBridge`.
 
 Optional TCP mode (legacy):
-`python tools/cmsis_dap_proxy/proxy.py --board tm4c123 --listen-host 127.0.0.1 --listen-port 7230`
+`python -m tools.cmsis_dap_proxy.proxy --board tm4c123 --listen-host 127.0.0.1 --listen-port 7230`
 
 ## Next step
 1. Implement a KMDF virtual HID driver (CMSIS-DAP v1).

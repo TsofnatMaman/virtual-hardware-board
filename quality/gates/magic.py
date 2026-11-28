@@ -19,22 +19,23 @@ from quality.limits import (
 )
 
 
+def _definition_values(node: ast.AST) -> list[ast.expr]:
+    """The expressions a node defines by name: assigned values or default arguments."""
+    if isinstance(node, (ast.Module, ast.ClassDef)):
+        return [
+            s.value
+            for s in node.body
+            if isinstance(s, (ast.Assign, ast.AnnAssign)) and s.value
+        ]
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return [*node.args.defaults, *filter(None, node.args.kw_defaults)]
+    return []
+
+
 def _named(module: ast.Module) -> set[int]:
     """Ids of nodes that are part of a named definition or a default argument."""
-    ids: set[int] = set()
-    for node in ast.walk(module):
-        if isinstance(node, (ast.Module, ast.ClassDef)):
-            values = [
-                s.value
-                for s in node.body
-                if isinstance(s, (ast.Assign, ast.AnnAssign)) and s.value
-            ]
-        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            values = [*node.args.defaults, *filter(None, node.args.kw_defaults)]
-        else:
-            continue
-        ids.update(id(n) for v in values for n in ast.walk(v))
-    return ids
+    values = (v for node in ast.walk(module) for v in _definition_values(node))
+    return {id(n) for v in values for n in ast.walk(v)}
 
 
 def _docstrings(module: ast.Module) -> set[int]:
@@ -78,15 +79,20 @@ def _is_magic_number(value: object) -> bool:
     )
 
 
+def _is_magic_string(value: object) -> bool:
+    return isinstance(value, str) and _repeatable(value)
+
+
 def literals(module: ast.Module) -> tuple[list[ast.Constant], list[ast.Constant]]:
     """(inline numbers, inline strings) that are not part of a named definition."""
     skip = _named(module) | _docstrings(module) | _fstring_parts(module)
     consts = [
         n for n in ast.walk(module) if isinstance(n, ast.Constant) and id(n) not in skip
     ]
-    numbers = [n for n in consts if _is_magic_number(n.value)]
-    strings = [n for n in consts if isinstance(n.value, str) and _repeatable(n.value)]
-    return numbers, strings
+    return (
+        [n for n in consts if _is_magic_number(n.value)],
+        [n for n in consts if _is_magic_string(n.value)],
+    )
 
 
 def check(tree: Tree) -> list[Finding]:

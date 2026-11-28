@@ -117,6 +117,10 @@ def graph(tree: Tree) -> dict[str, list[tuple[str, int, str]]]:
     return edges
 
 
+def _neighbours(edges: dict[str, list[tuple[str, int, str]]], node: str) -> set[str]:
+    return {t for t, _, _ in edges.get(node, ()) if t in edges and t != node}
+
+
 def cycles(edges: dict[str, list[tuple[str, int, str]]]) -> list[list[str]]:
     """Strongly connected components with more than one module (Tarjan)."""
     index: dict[str, int] = {}
@@ -124,23 +128,24 @@ def cycles(edges: dict[str, list[tuple[str, int, str]]]) -> list[list[str]]:
     stack: list[str] = []
     found: list[list[str]] = []
 
+    def close_group(node: str) -> None:
+        group = [stack.pop()]
+        while group[-1] != node:
+            group.append(stack.pop())
+        if len(group) > 1:
+            found.append(sorted(group))
+
     def visit(node: str) -> None:
         index[node] = low[node] = len(index)
         stack.append(node)
-        for target in {
-            t for t, _, _ in edges.get(node, ()) if t in edges and t != node
-        }:
+        for target in _neighbours(edges, node):
             if target not in index:
                 visit(target)
                 low[node] = min(low[node], low[target])
             elif target in stack:
                 low[node] = min(low[node], index[target])
         if low[node] == index[node]:
-            group = [stack.pop()]
-            while group[-1] != node:
-                group.append(stack.pop())
-            if len(group) > 1:
-                found.append(sorted(group))
+            close_group(node)
 
     for module in edges:
         if module not in index:

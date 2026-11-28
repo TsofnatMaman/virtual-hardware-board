@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import re
-import subprocess
 from fnmatch import fnmatch
 
 from quality.core import Finding, Tree
 from quality.limits import ALLOWED_BINARIES, FORBIDDEN_TRACKED, MAX_FILE_BYTES
+from quality.process import run
 
 GITLINK_MODE = "160000"
 INDEX_ENTRY = re.compile(
@@ -20,13 +20,7 @@ GITLINK_MESSAGE = (
 
 def gitlinks(tree: Tree) -> list[str]:
     """Tracked directories that are submodule pointers (git index mode 160000)."""
-    out = subprocess.run(
-        ["git", "ls-files", "-s", "-z"],
-        cwd=tree.root,
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout
+    out = run(["git", "ls-files", "-s", "-z"], tree.root).stdout
     entries = (INDEX_ENTRY.match(entry) for entry in out.split("\0"))
     return [m.group("path") for m in entries if m and m.group("mode") == GITLINK_MODE]
 

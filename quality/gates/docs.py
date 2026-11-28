@@ -55,17 +55,20 @@ def _known_paths(tree: Tree) -> set[str]:
     return set(tree.files) | dirs | {""}
 
 
+def _missing(doc: str, tree: Tree, known: set[str], roots: set[str]) -> list[Finding]:
+    """Findings for the references of one document that point nowhere."""
+    base = PurePosixPath(doc).parent
+    return [
+        Finding(doc, number, f"'{target}' does not exist")
+        for number, line in enumerate(tree.read(doc).splitlines(), 1)
+        for target, anchor in _targets(line, base, roots)
+        if not _is_skipped(target)
+        and _normalise(anchor, target.rstrip("/")) not in known
+    ]
+
+
 def check(tree: Tree) -> list[Finding]:
     known = _known_paths(tree)
     roots = {f.split("/")[0] for f in tree.files if "/" in f}
-    findings = []
-    for doc in (f for f in tree.files if f.endswith(DOC_SUFFIXES)):
-        base = PurePosixPath(doc).parent
-        for number, line in enumerate(tree.read(doc).splitlines(), 1):
-            for target, anchor in _targets(line, base, roots):
-                if (
-                    not _is_skipped(target)
-                    and _normalise(anchor, target.rstrip("/")) not in known
-                ):
-                    findings.append(Finding(doc, number, f"'{target}' does not exist"))
-    return findings
+    docs = (f for f in tree.files if f.endswith(DOC_SUFFIXES))
+    return [f for doc in docs for f in _missing(doc, tree, known, roots)]

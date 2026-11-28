@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any, Callable
 
 from quality.core import BASELINES, ROOT, Finding, Ratchet, Tree, totals
+from quality.process import run
 from quality.registry import BY_ID, CI, GATES, STAGES, Gate
 
 SHOWN = 15  # findings printed per gate unless --verbose
@@ -36,7 +36,7 @@ FLAGS = (  # (flag, help): every on/off switch of the command line
 
 def run_command(gate: Gate, args: argparse.Namespace) -> list[str]:
     cmd = gate.fix if args.fix and gate.fix else gate.cmd
-    done = subprocess.run(cmd, cwd=ROOT, check=False)
+    done = run(cmd, ROOT, capture=False)
     return (
         []
         if done.returncode == 0
@@ -81,13 +81,7 @@ def growth(base: str, baselines: Path = BASELINES, root: Path = ROOT) -> list[st
     problems = []
     for path in sorted(baselines.glob("*.json")):
         rel = path.relative_to(root).as_posix()
-        shown = subprocess.run(
-            ["git", "show", f"{base}:{rel}"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        shown = run(["git", "show", f"{base}:{rel}"], root)
         if shown.returncode:
             continue  # new baseline: nothing to compare with
         old, new = json.loads(shown.stdout), json.loads(path.read_text())
@@ -130,17 +124,18 @@ def report(gate: Gate, problems: list[str], verbose: bool) -> bool:
     return status == FAIL
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
-    if args.list:
-        print(
-            *(f"{g.id:22s} {','.join(g.stages):22s} {g.rule}" for g in GATES), sep="\n"
-        )
-        return 0
-    if args.growth_check:
-        problems = growth(args.base)
-        print(*problems or ["[OK] baselines did not grow"], sep="\n")
-        return 1 if problems else 0
+def _list_gates() -> int:
+    print(*(f"{g.id:22s} {','.join(g.stages):22s} {g.rule}" for g in GATES), sep="\n")
+    return 0
+
+
+def _check_growth(base: str) -> int:
+    problems = growth(base)
+    print(*problems or ["[OK] baselines did not grow"], sep="\n")
+    return 1 if problems else 0
+
+
+def _run_selected(args: argparse.Namespace) -> int:
     selected, tree = select(args), Tree.from_git()
     failed = [
         g.id for g in selected if report(g, run_gate(g, tree, args), args.verbose)
@@ -148,6 +143,15 @@ def main(argv: list[str] | None = None) -> int:
     summary = f"{len(selected) - len(failed)}/{len(selected)} gates passed"
     print(f"\n{summary}" + (f"; failed: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    if args.list:
+        return _list_gates()
+    if args.growth_check:
+        return _check_growth(args.base)
+    return _run_selected(args)
 
 
 if __name__ == "__main__":

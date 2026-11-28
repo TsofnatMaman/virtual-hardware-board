@@ -29,8 +29,8 @@ foreach ($root in $possibleRoots) {
 }
 
 if ((Test-Path $Destination) -and (-not $Force)) {
-    Write-Host "Destination already exists. Nothing to do:"
-    Write-Host "  $Destination"
+    Write-Output "Destination already exists. Nothing to do:"
+    Write-Output "  $Destination"
     exit 0
 }
 
@@ -39,10 +39,10 @@ if (-not $samplePath) {
     exit 1
 }
 
-Write-Host "Copying vhidmini2 from:"
-Write-Host "  $samplePath"
-Write-Host "To:"
-Write-Host "  $Destination"
+Write-Output "Copying vhidmini2 from:"
+Write-Output "  $samplePath"
+Write-Output "To:"
+Write-Output "  $Destination"
 
 if (Test-Path $Destination) {
     Remove-Item -Recurse -Force $Destination
@@ -51,4 +51,4 @@ if (Test-Path $Destination) {
 New-Item -ItemType Directory -Force $Destination | Out-Null
 Copy-Item -Path $samplePath\\* -Destination $Destination -Recurse -Force
 
-Write-Host "Done."
+Write-Output "Done."

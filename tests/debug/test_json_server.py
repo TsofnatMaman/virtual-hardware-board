@@ -56,7 +56,7 @@ class Client:
 
 
 def test_requests_roundtrip_over_tcp(server):
-    srv, board = server
+    srv, _board = server
     c = Client(srv.server_address[1])
     assert c.call("hello")["result"]["board"] == "TM4C123"  # nosec B101
     assert c.call("write_mem", address=0x20000100, data="deadbeef")["ok"]  # nosec B101

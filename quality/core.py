@@ -5,9 +5,10 @@ from __future__ import annotations
 import ast
 import fnmatch
 import json
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from quality.process import run
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINES = Path(__file__).resolve().parent / "baselines"
@@ -38,13 +39,13 @@ class Tree:
 
     @classmethod
     def from_git(cls, root: Path = ROOT) -> Tree:
-        out = subprocess.run(
+        listing = run(
             ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
+            root,
+        )
+        if listing.returncode:
+            raise RuntimeError(listing.stderr.strip() or "git ls-files failed")
+        out = listing.stdout
         return cls(root, [f for f in out.split("\0") if f and (root / f).exists()])
 
     @classmethod

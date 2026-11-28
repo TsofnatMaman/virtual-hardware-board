@@ -39,7 +39,7 @@
   "string:flash": 3,
   "string:halt": 5,
   "string:latin-1": 4,
-  "string:little": 17,
+  "string:little": 16,
   "string:off_color": 3,
   "string:on_color": 3,
   "string:reset": 4,
@@ -53,5 +53,5 @@
   "string:utf-8": 7,
   "string:value": 3,
   "string:watchpoint": 3,
-  "tools/cmsis_dap_proxy/proxy.py": 84
+  "tools/cmsis_dap_proxy/proxy.py": 50
 }
