@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege: the jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   quality-and-tests:
     runs-on: ubuntu-latest
@@ -17,12 +21,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # the growth check compares baselines with the base branch
 
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
 
@@ -46,8 +50,9 @@ jobs:
         if: github.event_name == 'pull_request'
         run: python -m quality.run --growth-check --base origin/${{ github.base_ref }}
 
+      # Pinned action instead of piping a downloaded script into bash with the token set.
       - name: Send coverage to Codacy
-        env:
-          CODACY_PROJECT_TOKEN: ${{ secrets.CODACY_PROJECT_TOKEN }}
-        run: |
-          bash <(curl -Ls https://coverage.codacy.com/get.sh) report -r coverage.xml
+        uses: codacy/codacy-coverage-reporter-action@89d6c85cfafaec52c72b6c5e8b2878d33104c699 # v1.3.0
+        with:
+          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
+          coverage-reports: coverage.xml

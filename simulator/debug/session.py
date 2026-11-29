@@ -325,6 +325,8 @@ class DebugSession:
     # -- JSON request front end (CMSIS-DAP proxy) -----------------------
     def handle_request(self, request: dict[str, Any]) -> dict[str, Any]:
         """Handle one JSON command; never raises, errors are in the reply."""
+        if not isinstance(request, dict):
+            return {"id": None, "ok": False, "error": "Request must be an object"}
         req_id = request.get("id")
         cmd = request.get("cmd")
         handlers: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -352,6 +354,7 @@ class DebugSession:
             ValueError,
             KeyError,
             TypeError,
+            OverflowError,
             NotImplementedError,
         ) as exc:
             return {"id": req_id, "ok": False, "error": str(exc)}

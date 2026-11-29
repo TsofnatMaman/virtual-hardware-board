@@ -87,6 +87,43 @@ def test_errors_are_reported_without_closing_the_connection(server):
     assert c.call("hello")["ok"] is True  # nosec B101  (still usable)
 
 
+@pytest.mark.parametrize(
+    ("line", "error"),
+    [
+        (b"[1, 2]", "JSON object"),
+        (b"\xff\xfe", "UTF-8"),
+        (b'{"id": 1, "cmd": "read_reg", "index": 1e999}', "infinity"),
+    ],
+)
+def test_malformed_requests_get_an_error_reply(server, line, error):
+    srv, _ = server
+    c = Client(srv.server_address[1])
+    reply = c.raw(line)
+    assert reply["ok"] is False and error in reply["error"]  # nosec B101
+    assert c.call("hello")["ok"] is True  # nosec B101  (still usable)
+
+
+def test_oversized_request_is_refused_and_connection_closed(server):
+    srv, _ = server
+    c = Client(srv.server_address[1])
+    c.file.write(b"x" * (json_server.MAX_REQUEST_BYTES + 10))
+    c.file.flush()
+    reply = json.loads(c.file.readline())
+    assert reply == {"ok": False, "error": "Request too large"}  # nosec B101
+    assert c.file.readline() == b""  # nosec B101  (server hung up)
+
+
+def test_session_rejects_non_object_requests():
+    reply = DebugSession(_booted()).handle_request([1, 2])  # type: ignore[arg-type]
+    assert reply["ok"] is False  # nosec B101
+
+
+def test_server_warns_when_bound_beyond_loopback(capsys):
+    srv = json_server.DebugServer("0.0.0.0", 0, DebugSession(_booted()))
+    srv.server_close()
+    assert "no authentication" in capsys.readouterr().err  # nosec B101
+
+
 def test_two_clients_share_one_session(server):
     srv, _board = server
     a, b = Client(srv.server_address[1]), Client(srv.server_address[1])

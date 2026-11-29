@@ -1,4 +1,4 @@
 {
   "simulator/tm4c/gpio.py::__init__:lines": 52,
-  "tools/cmsis_dap_proxy/proxy.py:file-lines": 512
+  "tools/cmsis_dap_proxy/proxy.py:file-lines": 502
 }
