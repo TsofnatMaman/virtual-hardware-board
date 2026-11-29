@@ -14,6 +14,9 @@ dependencies = [
     "unicorn",
 ]
 
+[project.scripts]
+virtual-hardware-board = "simulator_gui.app:main"  # GUI + GDB server (what the VS Code extension starts)
+
 [project.optional-dependencies]
 gui = [
     "PySide6",
@@ -30,6 +33,13 @@ dev = [
     "radon>=6.0",
     "vulture>=2.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["simulator", "simulator.*", "simulator_gui", "simulator_gui.*"]
+
+[tool.setuptools.package-data]
+simulator = ["*/config.yaml"]
+simulator_gui = ["boards/*.yaml", "assets/*"]
 
 [tool.isort]
 profile = "black"

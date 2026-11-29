@@ -188,6 +188,31 @@ from the host: `board.peripherals["UART0"].feed(b"text")`. In Python, what was s
 what the firmware writes. A new chip declares its UART ports and register layout in the
 `uart:` section of its `config.yaml` (see `simulator/tm4c/config.yaml`); no code is needed.
 
+## VS Code extension
+
+`vscode-extension/` is a VS Code extension that adds a **Virtual Hardware Board** debug type: press F5,
+it starts the simulator (window and GDB server), then Cortex-Debug connects, downloads your ELF file and
+stops at `main`; stopping the session closes the simulator. No `launch.json` plumbing, no tasks.
+Tried end to end in code-server: F5 starts the simulator and stops at `main`.
+
+```json
+{ "type": "virtual-hardware-board", "request": "launch", "name": "Debug on Virtual Hardware Board",
+  "board": "tm4c123", "program": "${workspaceFolder}/build/firmware.elf" }
+```
+
+Build and install it from a checkout (the extension is not published yet):
+
+```bash
+cd vscode-extension
+npm ci && npm test
+npx vsce package --no-dependencies -o virtual-hardware-board.vsix
+code --install-extension virtual-hardware-board.vsix
+```
+
+The simulator itself installs with `pip install "virtual-hardware-board[gui] @ git+https://github.com/TsofnatMaman/virtual-hardware-board.git"`
+(command `virtual-hardware-board`); the extension offers to run that when the simulator is missing.
+See `vscode-extension/README.md` for all options.
+
 ## Project structure
 
 ```text

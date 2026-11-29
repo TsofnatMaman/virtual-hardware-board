@@ -1,0 +1,141 @@
+{
+  "name": "virtual-hardware-board",
+  "displayName": "Virtual Hardware Board",
+  "description": "Debug C firmware on a simulated Cortex-M board (TM4C123, STM32F4 Discovery, STM32C031) from VS Code, like real hardware.",
+  "version": "0.1.0",
+  "publisher": "tsofnatmaman",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TsofnatMaman/virtual-hardware-board.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "keywords": [
+    "cortex-m",
+    "simulator",
+    "emulator",
+    "embedded",
+    "debug",
+    "gdb",
+    "stm32",
+    "tm4c"
+  ],
+  "extensionDependencies": [
+    "marus25.cortex-debug"
+  ],
+  "activationEvents": [
+    "onDebugInitialConfigurations",
+    "onDebugResolve:virtual-hardware-board"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "debuggers": [
+      {
+        "type": "virtual-hardware-board",
+        "label": "Virtual Hardware Board",
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "board",
+              "program"
+            ],
+            "properties": {
+              "board": {
+                "type": "string",
+                "enum": [
+                  "tm4c123",
+                  "stm32f4",
+                  "stm32c031"
+                ],
+                "description": "The simulated board."
+              },
+              "program": {
+                "type": "string",
+                "description": "Path of the firmware ELF file to download and debug.",
+                "default": "${workspaceFolder}/build/firmware.elf"
+              },
+              "headless": {
+                "type": "boolean",
+                "description": "Run the simulator without its window.",
+                "default": false
+              },
+              "gdbPort": {
+                "type": "number",
+                "description": "TCP port of the simulator's GDB server.",
+                "default": 3333
+              },
+              "runToEntryPoint": {
+                "type": "string",
+                "description": "Function to stop at after the download (empty: do not stop).",
+                "default": "main"
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "virtual-hardware-board",
+            "request": "launch",
+            "name": "Debug on Virtual Hardware Board",
+            "board": "tm4c123",
+            "program": "${workspaceFolder}/build/firmware.elf"
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Virtual Hardware Board: debug firmware",
+            "description": "Start the simulator and debug an ELF file on it",
+            "body": {
+              "type": "virtual-hardware-board",
+              "request": "launch",
+              "name": "Debug on Virtual Hardware Board",
+              "board": "${1|tm4c123,stm32f4,stm32c031|}",
+              "program": "^\"\\${workspaceFolder}/build/firmware.elf\""
+            }
+          }
+        ]
+      }
+    ],
+    "configuration": {
+      "title": "Virtual Hardware Board",
+      "properties": {
+        "virtualHardwareBoard.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python interpreter that has the simulator installed (empty: python3, or python on Windows)."
+        },
+        "virtualHardwareBoard.installSource": {
+          "type": "string",
+          "default": "virtual-hardware-board[gui] @ git+https://github.com/TsofnatMaman/virtual-hardware-board.git",
+          "description": "What `pip install` installs when the simulator is missing."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "virtualHardwareBoard.installSimulator",
+        "title": "Virtual Hardware Board: Install or Update the Simulator"
+      },
+      {
+        "command": "virtualHardwareBoard.showOutput",
+        "title": "Virtual Hardware Board: Show Simulator Output"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "npm run compile && node --test out/test/*.js",
+    "package": "npm run compile && vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  }
+}
