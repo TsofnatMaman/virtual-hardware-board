@@ -15,7 +15,12 @@ from pathlib import Path
 
 from simulator import create_board
 from simulator.core.exceptions import SimulatorError
-from simulator.debug.defaults import DEFAULT_HOST, DEFAULT_PORT
+from simulator.debug.defaults import (
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    MAX_REQUEST_BYTES,
+    warn_if_exposed,
+)
 from simulator.debug.session import DebugSession, StopReason
 from simulator.interfaces.board import Board
 
@@ -25,6 +30,7 @@ _STOP_INTERRUPT = "T02thread:1;"  # SIGINT, reply to Ctrl+C
 _WATCH_PREFIX = {"write": "watch", "read": "rwatch", "access": "awatch"}
 _WATCH_PACKET_KIND = {"2": "write", "3": "read", "4": "access"}
 _CTRL_C = b"\x03"
+_CHECKSUM_LEN = 2
 
 
 def stop_reply(stop: StopReason) -> str:
@@ -142,14 +148,28 @@ class GdbRemoteServer:
                 return True
 
     def _recv_payload(self, conn: socket.socket) -> str | None:
+        """Read up to ``#``; None if the peer closes or the packet is too big."""
         data = bytearray()
-        while True:
+        while len(data) <= MAX_REQUEST_BYTES:
             char = conn.recv(1)
             if not char:
                 return None
             if char == b"#":
                 return data.decode("latin-1")
             data.extend(char)
+        print(f"[gdb] packet exceeds {MAX_REQUEST_BYTES} bytes, dropping client")
+        return None
+
+    @staticmethod
+    def _recv_checksum(conn: socket.socket) -> bytes:
+        """Both checksum digits (a TCP read may return them one at a time)."""
+        data = b""
+        while len(data) < _CHECKSUM_LEN:
+            chunk = conn.recv(_CHECKSUM_LEN - len(data))
+            if not chunk:
+                break
+            data += chunk
+        return data
 
     def _read_packet(self, conn: socket.socket) -> str | None:
         if not self._recv_until_packet_start(conn):
@@ -159,7 +179,7 @@ class GdbRemoteServer:
         if payload is None:
             return None
 
-        received_checksum = conn.recv(2)
+        received_checksum = self._recv_checksum(conn)
         expected = self._checksum(payload).encode("latin-1")
         if received_checksum.lower() != expected:
             conn.sendall(b"-")
@@ -367,6 +387,7 @@ class GdbRemoteServer:
         stop_event: threading.Event | None = None,
         poll_timeout_s: float = 0.2,
     ) -> None:
+        warn_if_exposed(self.host)
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
             server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             server.bind((self.host, self.port))
@@ -384,6 +405,9 @@ class GdbRemoteServer:
                     continue
 
                 print(f"[gdb] client connected: {addr[0]}:{addr[1]}")
+                # A debugger may sit idle for a long time, so no read timeout;
+                # keepalive frees the single client slot if the peer vanishes.
+                conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
                 self._conn = conn
                 with conn:
                     while True:

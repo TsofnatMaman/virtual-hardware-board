@@ -17,26 +17,55 @@ from simulator.core.board import (
     list_available_boards,
     verify_boards_registered,
 )
-from simulator.debug.defaults import DEFAULT_HOST, DEFAULT_PORT
+from simulator.debug.defaults import (
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    MAX_REQUEST_BYTES,
+    warn_if_exposed,
+)
 from simulator.debug.session import DebugSession
 from simulator.debug.uart_console import echo_uart_output
 
+_ERROR = "error"
+
+
+def _error(message: str) -> dict:
+    return {"ok": False, _ERROR: message}
+
+
+def _decode_request(line: bytes) -> tuple[dict | None, str | None]:
+    """Parse one request line: (request, None) or (None, error message)."""
+    try:
+        request = json.loads(line.decode("utf-8"))
+    except UnicodeDecodeError:
+        return None, "Request is not valid UTF-8"
+    except json.JSONDecodeError as exc:
+        return None, f"Invalid JSON: {exc}"
+    if not isinstance(request, dict):
+        return None, "Request must be a JSON object"
+    return request, None
+
 
 class _DebugHandler(socketserver.StreamRequestHandler):
+    def _reply(self, response: dict) -> None:
+        self.wfile.write((json.dumps(response) + "\n").encode("utf-8"))
+
     def handle(self) -> None:
         session: DebugSession = self.server.session  # type: ignore[attr-defined]
         while True:
-            line = self.rfile.readline()
+            line = self.rfile.readline(MAX_REQUEST_BYTES + 1)
             if not line:
                 break
-            try:
-                request = json.loads(line.decode("utf-8"))
-            except json.JSONDecodeError as exc:
-                response = {"ok": False, "error": f"Invalid JSON: {exc}"}
-            else:
-                response = session.handle_request(request)
-
-            self.wfile.write((json.dumps(response) + "\n").encode("utf-8"))
+            if len(line) > MAX_REQUEST_BYTES:
+                # No end of line in sight: refuse and drop the client rather
+                # than buffering an unbounded stream.
+                self._reply(_error("Request too large"))
+                break
+            request, error = _decode_request(line)
+            if request is None:
+                self._reply(_error(str(error)))
+                continue
+            self._reply(session.handle_request(request))
 
 
 class DebugServer(socketserver.ThreadingTCPServer):
@@ -44,6 +73,7 @@ class DebugServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
     def __init__(self, host: str, port: int, session: DebugSession):
+        warn_if_exposed(host)
         super().__init__((host, port), _DebugHandler)
         self.session = session
 

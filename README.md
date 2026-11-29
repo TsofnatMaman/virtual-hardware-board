@@ -93,6 +93,11 @@ change with `--gdb-host`), and the IDE connects to it, e.g. in Cortex-Debug:
 chosen with `--board`; a debug configuration only decides which firmware is built.
 See [`templates/c_project/README.md`](templates/c_project/README.md) for details.
 
+**Security:** the debug servers (GDB, JSON and the CMSIS-DAP proxy) have no
+authentication. Anyone who can reach the port can read and write the simulated
+target's memory and registers. Keep the default `127.0.0.1`; the servers print a
+warning when bound to any other address (for example `0.0.0.0`).
+
 ### Keil µVision (CMSIS-DAP, WIP, Windows)
 
 Keil is bridged through a virtual CMSIS-DAP HID device:

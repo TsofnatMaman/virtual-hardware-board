@@ -320,6 +320,11 @@ def test_serve_forever_single_client_cycle(monkeypatch):
     server = GdbRemoteServer(target, host="127.0.0.1", port=3333)
 
     class _ClientConn(FakeConn):
+        options: list = []
+
+        def setsockopt(self, level, optname, value):
+            self.options.append((level, optname, value))
+
         def __enter__(self):
             return self
 
@@ -370,6 +375,8 @@ def test_serve_forever_single_client_cycle(monkeypatch):
 
     assert fake_socket.bound == ("127.0.0.1", 3333)  # nosec B101
     assert fake_socket.listen_backlog == 1  # nosec B101
+    keepalive = (gdb_server.socket.SOL_SOCKET, gdb_server.socket.SO_KEEPALIVE, 1)
+    assert keepalive in _ClientConn.options  # nosec B101
     assert fake_socket.accept_calls == 2  # nosec B101
 
 
@@ -447,3 +454,25 @@ def test_watch_packets_unsupported_cpu_and_malformed():
 def test_bad_packet_returns_error_instead_of_raising():
     server = GdbRemoteServer(GdbTarget(board=FailingBoard()))
     assert server._safe_handle_packet("m2000,zz") == "E01"  # nosec B101
+
+
+class _TrickleConn(FakeConn):
+    """Delivers at most one byte per recv, like a slow TCP stream."""
+
+    def recv(self, size: int) -> bytes:
+        return super().recv(1)
+
+
+def test_checksum_split_across_reads_is_accepted():
+    server = GdbRemoteServer(GdbTarget(board=DummyBoard()))
+    conn = _TrickleConn(f"$qC#{server._checksum('qC')}".encode("ascii"))
+    assert server._read_packet(conn) == "qC"  # nosec B101
+
+
+def test_oversized_packet_drops_the_client():
+    from simulator.debug.defaults import MAX_REQUEST_BYTES
+
+    server = GdbRemoteServer(GdbTarget(board=DummyBoard()))
+    conn = FakeConn(b"$" + b"m" * (MAX_REQUEST_BYTES + 5) + b"#00")
+    assert server._read_packet(conn) is None  # nosec B101
+    assert conn.sent == b""  # nosec B101  (no ack for a refused packet)

@@ -56,6 +56,7 @@ from .dap_constants import (
 )
 from .debug_client import DebugClient
 from .hid_bridge import HidBridge
+from .net import recv_exact, warn_if_exposed
 from .register_file import DebugRegisterFile, TransferConfig
 
 
@@ -63,18 +64,6 @@ def _pad_packet(payload: bytes, packet_size: int) -> bytes:
     if len(payload) > packet_size:
         raise ValueError("DAP payload exceeds packet size")
     return payload + bytes(packet_size - len(payload))
-
-
-def _recv_exact(sock: socket.socket, size: int) -> bytes:
-    chunks: list[bytes] = []
-    remaining = size
-    while remaining > 0:
-        chunk = sock.recv(remaining)
-        if not chunk:
-            return b""
-        chunks.append(chunk)
-        remaining -= len(chunk)
-    return b"".join(chunks)
 
 
 class CmsisDapEmulator:
@@ -444,11 +433,12 @@ def _serve_bridge(args: argparse.Namespace, emulator: CmsisDapEmulator) -> int:
 def _serve_driver(conn: socket.socket, args: argparse.Namespace, emulator) -> None:
     """Answer DAP packets from one connected driver until it disconnects."""
     with conn:
-        while data := _recv_exact(conn, args.packet_size):
+        while data := recv_exact(conn, args.packet_size):
             conn.sendall(emulator.handle_packet(data))
 
 
 def _serve_tcp(args: argparse.Namespace, emulator: CmsisDapEmulator) -> int:
+    warn_if_exposed(args.listen_host)
     with socket.create_server((args.listen_host, args.listen_port)) as server:
         logging.info(
             "Listening for driver on %s:%d", args.listen_host, args.listen_port

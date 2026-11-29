@@ -178,3 +178,14 @@ def test_breakpoint_comparators_reach_the_simulator(dap):
     assert (base + 0x20) in dap.session.breakpoints  # nosec B101
     dap.w32(0xE0002008, 0)
     assert (base + 0x20) not in dap.session.breakpoints  # nosec B101
+
+
+@pytest.mark.parametrize(
+    ("host", "loopback"),
+    [("127.0.0.1", True), ("::1", True), ("localhost", True), ("0.0.0.0", False)],
+)
+def test_proxy_loopback_detection(host, loopback, caplog):
+    net = importlib.import_module("tools.cmsis_dap_proxy.net")
+    assert net.is_loopback(host) is loopback  # nosec B101
+    assert net.warn_if_exposed(host) is (not loopback)  # nosec B101
+    assert ("no authentication" in caplog.text) is (not loopback)  # nosec B101
