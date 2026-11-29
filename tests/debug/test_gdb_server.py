@@ -476,3 +476,10 @@ def test_oversized_packet_drops_the_client():
     conn = FakeConn(b"$" + b"m" * (MAX_REQUEST_BYTES + 5) + b"#00")
     assert server._read_packet(conn) is None  # nosec B101
     assert conn.sent == b""  # nosec B101  (no ack for a refused packet)
+
+
+def test_peer_closing_mid_checksum_is_a_nack():
+    server = GdbRemoteServer(GdbTarget(board=DummyBoard()))
+    conn = FakeConn(b"$qC#b")  # one checksum digit, then the stream ends
+    assert server._read_packet(conn) is None  # nosec B101
+    assert conn.sent == b"-"  # nosec B101

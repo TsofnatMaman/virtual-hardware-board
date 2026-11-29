@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import importlib
+import logging
+import socket
 import struct
+import threading
+import types
 
 import pytest
 
@@ -182,10 +186,87 @@ def test_breakpoint_comparators_reach_the_simulator(dap):
 
 @pytest.mark.parametrize(
     ("host", "loopback"),
-    [("127.0.0.1", True), ("::1", True), ("localhost", True), ("0.0.0.0", False)],
+    [
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("localhost", True),
+        ("0.0.0.0", False),
+        ("my-pc", False),  # a name is not trusted to be local
+    ],
 )
 def test_proxy_loopback_detection(host, loopback, caplog):
     net = importlib.import_module("tools.cmsis_dap_proxy.net")
     assert net.is_loopback(host) is loopback  # nosec B101
     assert net.warn_if_exposed(host) is (not loopback)  # nosec B101
     assert ("no authentication" in caplog.text) is (not loopback)  # nosec B101
+
+
+def test_recv_exact_joins_chunks_and_reports_a_short_stream():
+    net = importlib.import_module("tools.cmsis_dap_proxy.net")
+    left, right = socket.socketpair()
+    with left, right:
+        right.sendall(b"abc")
+        right.sendall(b"def")
+        assert net.recv_exact(left, 6) == b"abcdef"  # nosec B101
+        right.sendall(b"xy")
+        right.shutdown(socket.SHUT_WR)
+        assert net.recv_exact(left, 4) == b""  # nosec B101
+
+
+class _EchoEmulator:
+    def handle_packet(self, data: bytes) -> bytes:
+        return data[::-1]
+
+
+def test_serve_driver_answers_each_packet_until_disconnect():
+    args = types.SimpleNamespace(packet_size=4)
+    left, right = socket.socketpair()
+    worker = threading.Thread(
+        target=proxy._serve_driver, args=(left, args, _EchoEmulator())
+    )
+    worker.start()
+    with right:
+        right.sendall(b"1234abcd")
+        assert net_read(right, 8) == b"4321dcba"  # nosec B101
+        right.shutdown(socket.SHUT_WR)
+        worker.join(timeout=5)
+    assert not worker.is_alive()  # nosec B101
+
+
+def net_read(sock: socket.socket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        data += sock.recv(size - len(data))
+    return data
+
+
+def test_serve_tcp_warns_on_exposed_host_and_serves_a_driver(monkeypatch, caplog):
+    served = []
+
+    class _Listener:
+        def __init__(self):
+            self.accepts = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def accept(self):
+            self.accepts += 1
+            if self.accepts > 1:
+                raise KeyboardInterrupt  # stop the endless accept loop
+            return "conn", ("10.0.0.9", 5000)
+
+    monkeypatch.setattr(proxy.socket, "create_server", lambda addr: _Listener())
+    monkeypatch.setattr(
+        proxy, "_serve_driver", lambda conn, args, emu: served.append(conn)
+    )
+    args = types.SimpleNamespace(listen_host="0.0.0.0", listen_port=7230)
+    caplog.set_level(logging.INFO)
+    with pytest.raises(KeyboardInterrupt):
+        proxy._serve_tcp(args, _EchoEmulator())
+    assert served == ["conn"]  # nosec B101
+    assert "no authentication" in caplog.text  # nosec B101
+    assert "Driver disconnected" in caplog.text  # nosec B101
