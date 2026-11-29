@@ -130,7 +130,7 @@
   "scripts": {
     "compile": "tsc -p .",
     "test": "npm run compile && node --test out/test/*.js",
-    "package": "npm run compile && vsce package"
+    "package": "npm run compile && vsce package --no-dependencies -o virtual-hardware-board.vsix"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

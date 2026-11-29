@@ -205,7 +205,7 @@ Build and install it from a checkout (the extension is not published yet):
 ```bash
 cd vscode-extension
 npm ci && npm test
-npx vsce package --no-dependencies -o virtual-hardware-board.vsix
+npm run package
 code --install-extension virtual-hardware-board.vsix
 ```
 

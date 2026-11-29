@@ -75,4 +75,4 @@ jobs:
         run: npm test
 
       - name: The extension packages
-        run: npx vsce package --no-dependencies -o virtual-hardware-board.vsix
+        run: npm run package
